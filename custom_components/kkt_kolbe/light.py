@@ -146,7 +146,7 @@ class KKTKolbeLight(KKTBaseEntity, LightEntity):
         }
         super().__init__(coordinator, entry, config, "light")
 
-        self._attr_icon = light_config.get("icon", "mdi:lightbulb")
+        self._set_fallback_icon(light_config.get("icon", "mdi:lightbulb"))
 
         _LOGGER.info(
             "KKTKolbeLight [%s] initialized - dp: %d, brightness_dp: %s, effect_dp: %s, effects: %s, work_mode_dp: %s",

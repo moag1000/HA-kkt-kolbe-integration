@@ -118,6 +118,9 @@ class KKTKolbeFan(KKTBaseEntity, FanEntity):
             "translation_key": "hood_fan",
         }
         super().__init__(coordinator, entry, config, "fan")
+        # Main feature of the hood: named after the device (HA 2026.11 shows
+        # "device name + entity name" on cards). translation_key keeps the icons.
+        self._attr_name = None
 
         # Supported features for HomeKit compatibility
         self._attr_supported_features = (
@@ -129,8 +132,6 @@ class KKTKolbeFan(KKTBaseEntity, FanEntity):
             self._attr_speed_count = self._max_speed  # 9 steps for 0-9
         else:
             self._attr_speed_count = len(self._speed_list) - 1  # Exclude 'off'
-
-        self._attr_icon = "mdi:fan"
 
         # Initialize cached state
         self._cached_state: bool | None = None

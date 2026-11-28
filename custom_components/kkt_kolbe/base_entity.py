@@ -5,8 +5,10 @@ Based on patterns from https://github.com/ludeeus/integration_blueprint
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime
+from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -39,6 +41,18 @@ def entity_unique_id(entry_id: str, platform: str, dp: int, name: str, zone: int
     """
     zone_part = f"_zone{zone}" if zone is not None else ""
     return f"{entry_id}_{platform}_dp{dp}{zone_part}_{name.lower().replace(' ', '_')}"
+
+
+def _load_icon_translation_keys() -> dict[str, frozenset[str]]:
+    """Translation keys per platform that have an entry in icons.json.
+
+    Read once at import, which Home Assistant runs in an executor thread.
+    """
+    entity_icons = json.loads((Path(__file__).parent / "icons.json").read_text(encoding="utf-8")).get("entity", {})
+    return {platform: frozenset(keys) for platform, keys in entity_icons.items()}
+
+
+ICON_TRANSLATION_KEYS = _load_icon_translation_keys()
 
 
 class KKTBaseEntity(CoordinatorEntity["KKTCoordinator"]):
@@ -257,6 +271,15 @@ class KKTBaseEntity(CoordinatorEntity["KKTCoordinator"]):
     def _update_cached_state(self) -> None:
         """Update the cached state from coordinator data."""
         # This method should be overridden by specific entity types
+
+    def _set_fallback_icon(self, icon: str) -> None:
+        """Use ``icon`` only if icons.json has no entry for this entity.
+
+        icons.json can give state and range dependent icons, which a fixed
+        ``_attr_icon`` would override.
+        """
+        if self._attr_translation_key not in ICON_TRANSLATION_KEYS.get(self._platform, frozenset()):
+            self._attr_icon = icon
 
     @property
     def _pending_writes(self) -> PendingWrites:

@@ -189,7 +189,17 @@ async def test_number_icon(
         config_timer,
     )
 
-    assert "timer" in number_timer.icon.lower()
+    # icons.json has the timer icons (by range), so no fixed icon overrides them
+    assert number_timer.translation_key == "timer"
+    assert number_timer.icon is None
+
+    # Without an icons.json entry the name-based fallback icon is used
+    number_temp = KKTKolbeNumber(
+        mock_runtime_data.coordinator,
+        mock_config_entry,
+        {"dp": 20, "name": "Probe Temperature", "min": 0, "max": 250},
+    )
+    assert number_temp.icon == "mdi:thermometer"
 
 
 @pytest.mark.asyncio

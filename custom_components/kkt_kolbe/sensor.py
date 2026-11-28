@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -15,6 +17,7 @@ from homeassistant.const import UnitOfPower
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from homeassistant.util import dt as dt_util
 
 from .base_entity import KKTBaseEntity
 from .base_entity import KKTZoneBaseEntity
@@ -22,6 +25,8 @@ from .bitfield_utils import BITFIELD_CONFIG
 from .bitfield_utils import get_zone_value_from_coordinator
 from .data import KKTCoordinator
 from .device_types import get_device_entities
+from .event import TIMER_DP_NAMES
+from .event import _dps_by_name
 
 if TYPE_CHECKING:
     from .data import KKTKolbeConfigEntry
@@ -79,6 +84,10 @@ async def async_setup_entry(
             # Regular sensor
             entities.append(KKTKolbeSensor(coordinator, entry, config))
 
+    # "Timer ends at" for every countdown DP: the frontend shows a live
+    # countdown for timestamps, and automations can trigger on the end time.
+    entities.extend(KKTKolbeTimerEndSensor(coordinator, entry, dp) for dp in _dps_by_name(lookup_key, TIMER_DP_NAMES))
+
     # Add connection mode sensor for HybridCoordinator
     from .hybrid_coordinator import KKTKolbeHybridCoordinator
 
@@ -116,7 +125,7 @@ class KKTKolbeSensor(KKTBaseEntity, SensorEntity):
         # Set sensor-specific attributes
         self._attr_state_class = config.get("state_class")
         self._attr_native_unit_of_measurement = config.get("unit_of_measurement")
-        self._attr_icon = self._get_icon()
+        self._set_fallback_icon(self._get_icon())
 
         # Set display precision before initial state update — _update_cached_state
         # uses precision to decide int vs float coercion.
@@ -285,7 +294,7 @@ class KKTKolbeCalculatedPowerSensor(KKTBaseEntity, SensorEntity):
         self._attr_device_class = SensorDeviceClass.POWER
         self._attr_state_class = SensorStateClass.MEASUREMENT
         self._attr_native_unit_of_measurement = UnitOfPower.WATT
-        self._attr_icon = "mdi:lightning-bolt"
+        self._set_fallback_icon("mdi:lightning-bolt")
         self._attr_suggested_display_precision = 0  # Whole watts (HA 2025.1+)
 
         self._update_cached_state()
@@ -309,6 +318,43 @@ class KKTKolbeCalculatedPowerSensor(KKTBaseEntity, SensorEntity):
         return self._cached_value
 
 
+# A countdown DP counts whole minutes, so the end time derived from it moves by
+# up to a minute between reports; keep the first estimate while it fits.
+TIMER_END_TOLERANCE = timedelta(seconds=90)
+
+
+class KKTKolbeTimerEndSensor(KKTBaseEntity, SensorEntity):
+    """When a countdown DP (remaining minutes) runs out, as a timestamp."""
+
+    def __init__(self, coordinator: KKTCoordinator, entry: ConfigEntry, dp: int) -> None:
+        """Initialize the timer end sensor for countdown DP ``dp``."""
+        super().__init__(coordinator, entry, {"dp": dp, "name": "Timer End", "translation_key": "timer_end"}, "sensor")
+        self._attr_device_class = SensorDeviceClass.TIMESTAMP
+        self._timer_end: datetime | None = None
+        self._update_cached_state()
+
+    def _update_cached_state(self) -> None:
+        """Derive the end time from the remaining minutes."""
+        value = self._get_data_point_value()
+        try:
+            remaining = int(value) if value is not None and not isinstance(value, bool) else None
+        except TypeError, ValueError:
+            remaining = None
+        if remaining is None:
+            return  # keep the last known end time while the DP is missing
+        if remaining <= 0:
+            self._timer_end = None
+            return
+        estimate = dt_util.utcnow().replace(microsecond=0) + timedelta(minutes=remaining)
+        if self._timer_end is None or abs(estimate - self._timer_end) > TIMER_END_TOLERANCE:
+            self._timer_end = estimate
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return when the timer runs out, or None while no timer runs."""
+        return self._timer_end
+
+
 class KKTKolbeTotalLevelSensor(KKTBaseEntity, SensorEntity):
     """Sensor that shows the sum of all zone power levels."""
 
@@ -326,7 +372,7 @@ class KKTKolbeTotalLevelSensor(KKTBaseEntity, SensorEntity):
 
         # Set sensor attributes
         self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_icon = "mdi:gauge"
+        self._set_fallback_icon("mdi:gauge")
         self._attr_suggested_display_precision = 0  # Whole numbers (HA 2025.1+)
 
         self._update_cached_state()
@@ -365,7 +411,7 @@ class KKTKolbeActiveZonesSensor(KKTBaseEntity, SensorEntity):
 
         # Set sensor attributes
         self._attr_state_class = SensorStateClass.MEASUREMENT
-        self._attr_icon = "mdi:stove"
+        self._set_fallback_icon("mdi:stove")
         self._attr_suggested_display_precision = 0  # Whole numbers (HA 2025.1+)
 
         self._update_cached_state()
@@ -417,7 +463,6 @@ class KKTKolbeConnectionSensor(CoordinatorEntity["KKTKolbeHybridCoordinator"], S
         self._attr_has_entity_name = True
         self._attr_translation_key = "connection_mode"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_icon = "mdi:connection"
 
         # Unique ID based on entry
         device_id = entry.data.get("device_id", entry.entry_id)
@@ -556,7 +601,6 @@ class KKTKolbeSmartLifeInfoSensor(CoordinatorEntity["KKTCoordinator"], SensorEnt
         self._attr_has_entity_name = True
         self._attr_translation_key = "smartlife_device_info"
         self._attr_entity_category = EntityCategory.DIAGNOSTIC
-        self._attr_icon = "mdi:cloud-check-outline"
 
         # Unique ID based on entry
         device_id = entry.data.get("device_id", entry.entry_id)

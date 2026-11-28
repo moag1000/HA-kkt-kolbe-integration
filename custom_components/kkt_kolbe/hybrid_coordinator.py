@@ -37,6 +37,9 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
+# Pause after a rate limit that came without its own backoff time
+RATE_LIMIT_DEFAULT_RETRY_AFTER = 300
+
 # How often a device that fell back to the cloud tries its LAN connection again
 LOCAL_RETRY_INTERVAL = timedelta(minutes=5)
 
@@ -508,19 +511,12 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
 
                 return data
             except (KKTRateLimitError, TuyaRateLimitError) as err:
-                # HA 2025.12+: Propagate rate limit with retry_after
-                retry_after = getattr(err, "retry_after", None)
+                # The coordinator skips its next polls for retry_after seconds
+                retry_after = getattr(err, "retry_after", None) or RATE_LIMIT_DEFAULT_RETRY_AFTER
                 _LOGGER.warning(
-                    f"API rate limited for device {self.device_id[:8]}: retry after {retry_after}s"
-                    if retry_after
-                    else "no retry_after specified"
+                    "API rate limited for device %s, pausing updates for %ss", self.device_id[:8], retry_after
                 )
-                if retry_after:
-                    raise UpdateFailed(
-                        f"Rate limited: retry after {retry_after}s",
-                        retry_after=retry_after,
-                    ) from err
-                raise UpdateFailed("Rate limited by Tuya API") from err
+                raise UpdateFailed(f"Rate limited: retry after {retry_after}s", retry_after=retry_after) from err
             except TuyaAPIError as err:
                 self.api_consecutive_errors += 1
                 _LOGGER.warning(f"API communication failed (attempt {self.api_consecutive_errors}): {err}")
@@ -649,6 +645,9 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
                 "raw_api_status": status_list,
             }
 
+        except TuyaRateLimitError:
+            # Must reach _async_update_data as is: it carries retry_after
+            raise
         except TuyaDeviceNotFoundError as err:
             raise TuyaAPIError(f"Device {self.device_id} not found in API") from err
         except Exception as err:
