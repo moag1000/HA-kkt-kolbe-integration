@@ -10,11 +10,25 @@
       }
     },
     "light": {
-      "hood_light": {
+      "light": {
         "default": "mdi:lightbulb",
         "state": {
           "on": "mdi:lightbulb-on",
           "off": "mdi:lightbulb-off"
+        }
+      },
+      "rgb_light": {
+        "default": "mdi:led-strip-variant",
+        "state": {
+          "on": "mdi:led-strip-variant",
+          "off": "mdi:led-strip-variant-off"
+        }
+      },
+      "led_light": {
+        "default": "mdi:led-strip",
+        "state": {
+          "on": "mdi:led-strip",
+          "off": "mdi:led-strip-variant-off"
         }
       }
     },
@@ -61,7 +75,11 @@
     },
     "number": {
       "timer": {
-        "default": "mdi:timer"
+        "default": "mdi:timer-outline",
+        "range": {
+          "0": "mdi:timer-off-outline",
+          "1": "mdi:timer-outline"
+        }
       },
       "power_level": {
         "default": "mdi:flash"
@@ -86,6 +104,26 @@
       },
       "zone_temperature": {
         "default": "mdi:thermometer"
+      },
+      "general_timer": {
+        "default": "mdi:timer-outline",
+        "range": {
+          "0": "mdi:timer-off-outline",
+          "1": "mdi:timer-outline"
+        }
+      },
+      "fan_speed": {
+        "default": "mdi:fan",
+        "range": {
+          "0": "mdi:fan-off",
+          "1": "mdi:fan"
+        }
+      },
+      "light_brightness": {
+        "default": "mdi:brightness-6"
+      },
+      "rgb_brightness": {
+        "default": "mdi:brightness-5"
       }
     },
     "sensor": {
@@ -106,6 +144,15 @@
       },
       "temperature": {
         "default": "mdi:thermometer"
+      },
+      "timer_end": {
+        "default": "mdi:timer-outline"
+      },
+      "connection_mode": {
+        "default": "mdi:connection"
+      },
+      "smartlife_device_info": {
+        "default": "mdi:cloud-check-outline"
       }
     },
     "binary_sensor": {
@@ -149,11 +196,25 @@
           "on": "mdi:cloud-check",
           "off": "mdi:cloud-off-outline"
         }
+      },
+      "device_connected": {
+        "default": "mdi:lan-connect",
+        "state": {
+          "on": "mdi:lan-connect",
+          "off": "mdi:lan-disconnect"
+        }
       }
     },
     "select": {
       "fan_speed": {
-        "default": "mdi:fan"
+        "default": "mdi:fan",
+        "state": {
+          "off": "mdi:fan-off",
+          "low": "mdi:fan-speed-1",
+          "middle": "mdi:fan-speed-2",
+          "high": "mdi:fan-speed-3",
+          "strong": "mdi:fan-plus"
+        }
       },
       "rgb_mode": {
         "default": "mdi:palette"
@@ -180,7 +241,8 @@
               "connection_mode_changed": "mdi:swap-horizontal",
               "timer_finished": "mdi:timer-check-outline",
               "filter_cleaning_due": "mdi:air-filter",
-              "zone_error": "mdi:alert-circle-outline"
+              "zone_error": "mdi:alert-circle-outline",
+              "timer_cancelled": "mdi:timer-cancel-outline"
             }
           }
         }

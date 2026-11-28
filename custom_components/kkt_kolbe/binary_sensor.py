@@ -87,7 +87,7 @@ class KKTKolbeBinarySensor(KKTBaseEntity, BinarySensorEntity):
     ) -> None:
         """Initialize the binary sensor."""
         super().__init__(coordinator, entry, config, "binary_sensor")
-        self._attr_icon = self._get_icon()
+        self._set_fallback_icon(self._get_icon())
         self._cached_state: bool | None = None
 
         # Note: entity_category is now handled in base_entity.py from device_types.py config
@@ -238,11 +238,6 @@ class KKTKolbeConnectionSensor(CoordinatorEntity["KKTCoordinator"], BinarySensor
         return bool(self.coordinator.data)
 
     @property
-    def icon(self) -> str:
-        """Return the icon based on connection state."""
-        return "mdi:lan-connect" if self.is_on else "mdi:lan-disconnect"
-
-    @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return extra state attributes."""
         runtime_data = self._entry.runtime_data
@@ -318,11 +313,6 @@ class KKTKolbeAPIStatusSensor(CoordinatorEntity["KKTCoordinator"], BinarySensorE
 
         # Fallback: assume connected if client exists and coordinator works
         return bool(self.coordinator.last_update_success)
-
-    @property
-    def icon(self) -> str:
-        """Return the icon based on API status."""
-        return "mdi:cloud-check" if self.is_on else "mdi:cloud-off-outline"
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

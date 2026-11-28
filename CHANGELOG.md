@@ -8,7 +8,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Sensor „Timer endet“**: Für jeden Countdown-Datenpunkt (Haube DP 13 bzw. 105, Kochfeld DP 134) gibt es einen Zeitstempel-Sensor, wann der Timer abläuft. Das Dashboard zeigt dadurch einen live laufenden Countdown, und Automationen können direkt auf die Endzeit triggern. Läuft kein Timer, ist der Wert „unbekannt“. Der Countdown meldet nur ganze Minuten, deshalb bleibt die Endzeit stehen, solange sie auf ±90 s passt.
+
+### Changed
+
+- **Lüfter ist die Hauptentität der Haube**: Seit HA 2026.11 zeigen Karten „Gerätename + Entitätsname“. Der Lüfter heißt jetzt wie das Gerät statt „Dunstabzugslüfter“. Entitäts-IDs und Automationen bleiben unverändert, selbst vergebene Namen auch.
+- **Icons aus `icons.json`**: Entitäten mit einem Eintrag in `icons.json` setzen kein festes Icon mehr im Code, das die Einträge dort überschrieben hat. Dadurch greifen zustandsabhängige Icons: Licht und RGB-Licht an/aus, Timer läuft/aus, Lüfterstufe (Select und Number), Verbindung, und ein Icon für das Ereignis `timer_cancelled`.
+
 ### Fixed
+
+- **Pause bei Tuya-Rate-Limit griff nie**: Die Rate-Limit-Meldung der Tuya-Cloud wurde unterwegs in einen allgemeinen API-Fehler umgewandelt, deshalb kam die Pause (`retry_after`) nie beim Coordinator an, und er fragte weiter alle 30 s. Jetzt pausiert er so lange, wie die Cloud meldet, ohne Angabe 5 Minuten.
 
 - **SmartLife-Reauth bei Geräteeinträgen lief ins Leere**: Lief ein SmartLife-Token ab, startete die Neuanmeldung am Geräteeintrag und speicherte die frischen Tokens dort. Beim Setup liest ein Gerät die Tokens aber nur aus dem Konto-Eintrag, also blieb der abgelaufene Token aktiv und die Anmeldung kam immer wieder. Die Tokens landen jetzt im Konto-Eintrag, Konto und alle zugehörigen Geräte werden neu geladen, und der User Code ist aus dem Konto vorausgefüllt. Die vom Cloud-Konto gemeldete IP (meist die öffentliche WAN-Adresse) überschreibt die LAN-IP nicht mehr.
 - **Local Key per Reauth**: Die Neuanmeldung mit Local Key schrieb nur `local_key`, das Setup liest aber `access_token` zuerst. Nach dem Reload war wieder der alte Schlüssel aktiv. Jetzt werden beide Felder über `helpers/local_key.py` geschrieben (auch beim SmartLife-Reauth).

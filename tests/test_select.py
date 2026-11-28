@@ -159,7 +159,9 @@ async def test_select_icon(
         config_rgb,
     )
 
-    assert "palette" in select_rgb.icon
+    # icons.json has an rgb_mode entry, so no fixed icon overrides it
+    assert select_rgb.translation_key == "rgb_mode"
+    assert select_rgb.icon is None
 
     # Regular mode should get form-select icon
     config_mode = {

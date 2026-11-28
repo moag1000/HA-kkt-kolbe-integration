@@ -260,5 +260,8 @@ async def test_connection_sensor_icon(
         mock_config_entry,
     )
 
-    # Connected should show lan-connect icon
-    assert "connect" in sensor.icon.lower()
+    # The state-dependent icon comes from icons.json (lan-connect / lan-disconnect)
+    from custom_components.kkt_kolbe.base_entity import ICON_TRANSLATION_KEYS
+
+    assert sensor.translation_key in ICON_TRANSLATION_KEYS["binary_sensor"]
+    assert sensor.icon is None

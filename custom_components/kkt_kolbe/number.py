@@ -78,7 +78,7 @@ class KKTKolbeNumber(KKTBaseEntity, NumberEntity):
         self._attr_native_max_value = config.get("max", config.get("max_value", 100))
         self._attr_native_step = config.get("step", 1)
         self._attr_native_unit_of_measurement = config.get("unit", config.get("unit_of_measurement"))
-        self._attr_icon = self._get_icon()
+        self._set_fallback_icon(self._get_icon())
         self._cached_value: float | None = None
 
         # Set display precision based on entity type (HA 2025.1+)

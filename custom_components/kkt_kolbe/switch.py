@@ -70,7 +70,7 @@ class KKTKolbeSwitch(KKTBaseEntity, SwitchEntity):
     ) -> None:
         """Initialize the switch."""
         super().__init__(coordinator, entry, config, "switch")
-        self._attr_icon = self._get_icon()
+        self._set_fallback_icon(self._get_icon())
         self._cached_state: bool | None = None
 
         # Initialize state from coordinator data

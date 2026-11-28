@@ -678,6 +678,9 @@
       },
       "zone_5_chef_level": {
         "name": "Zone 5: Chef-Stufe"
+      },
+      "timer_end": {
+        "name": "Timer endet"
       }
     },
     "binary_sensor": {
