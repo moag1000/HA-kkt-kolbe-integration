@@ -52,22 +52,19 @@ def _with_event_platform(platforms: list[str]) -> list[str]:
     return [*platforms, *(p for p in ("button", "event") if p not in platforms)]
 
 
+# Options that were stored but never read (the coordinators poll at a fixed
+# interval, debug logging is Home Assistant's own setting)
+_DEAD_OPTIONS = ("scan_interval", "update_interval", "enable_debug_logging", "zone_naming_scheme")
+
+
 async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
-    """Migrate config entry to a new version.
+    """Migrate a config entry to the current version.
 
-    This function is called when Home Assistant detects that a config entry
-    was created with an older VERSION than the current config_flow.py VERSION.
-
-    Version History:
-    - Version 1: Original config entry format (device entries only)
-    - Version 2: Added SmartLife support with entry_type (account/device) and setup_mode
+    Version history:
+    - 1: device entries only
+    - 2: SmartLife support with entry_type (account/device) and setup_mode
+    - 2.2: options without the never-used polling, debug and zone naming settings
     """
-    _LOGGER.info(
-        "Migrating KKT Kolbe config entry %s from version %s to version 2",
-        config_entry.entry_id,
-        config_entry.version,
-    )
-
     if config_entry.version > 2:
         # Downgrade protection: can't migrate from a future version
         _LOGGER.error(
@@ -78,37 +75,22 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
         return False
 
     if config_entry.version == 1:
-        # Migrate from version 1 to version 2
         new_data = dict(config_entry.data)
-
-        # Add entry_type if missing (all v1 entries were device entries)
-        if "entry_type" not in new_data:
-            new_data["entry_type"] = ENTRY_TYPE_DEVICE
-
-        # Add setup_mode if missing (v1 was manual mode only)
+        # All v1 entries were device entries
+        new_data.setdefault("entry_type", ENTRY_TYPE_DEVICE)
         if "setup_mode" not in new_data:
-            # Determine setup_mode based on existing fields
             if new_data.get("api_enabled"):
                 new_data["setup_mode"] = "iot_platform"
                 new_data["integration_mode"] = "hybrid"
             else:
                 new_data["setup_mode"] = "manual"
                 new_data["integration_mode"] = "manual"
+        hass.config_entries.async_update_entry(config_entry, data=new_data, version=2, minor_version=1)
+        _LOGGER.info("Migrated %s to version 2", config_entry.title)
 
-        # HA 2025+: version cannot be set directly, must use async_update_entry
-        # Pass both version and data to async_update_entry
-        hass.config_entries.async_update_entry(
-            config_entry,
-            data=new_data,
-            version=2,
-        )
-
-        _LOGGER.info(
-            "Migration of %s complete: entry_type=%s, setup_mode=%s",
-            config_entry.entry_id,
-            new_data.get("entry_type"),
-            new_data.get("setup_mode"),
-        )
+    if config_entry.minor_version < 2:
+        options = {key: value for key, value in config_entry.options.items() if key not in _DEAD_OPTIONS}
+        hass.config_entries.async_update_entry(config_entry, options=options, minor_version=2)
 
     return True
 
@@ -651,9 +633,9 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
         _LOGGER.info(f"Using product_name '{product_name}' for device lookup: {device_info['name']}")
     else:
         # Last resort - try device_id pattern matching
-        from .config_flow import _detect_device_type_from_device_id
+        from .helpers.device_detection import detect_device_type_from_device_id
 
-        detected_type, detected_product, detected_name = _detect_device_type_from_device_id(device_id)
+        detected_type, detected_product, detected_name = detect_device_type_from_device_id(device_id)
         if detected_type != "auto":
             device_info = {
                 "model_id": detected_type,

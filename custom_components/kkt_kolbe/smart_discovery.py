@@ -65,14 +65,10 @@ class SmartDiscoveryResult:
     @property
     def display_label(self) -> str:
         """Get display label for UI."""
-        status = "Ready" if self.ready_to_add else "Needs Local Key"
+        # ✅ = complete, 🔑 = local key needed (explained in the step text)
         icon = "✅" if self.ready_to_add else "🔑"
-        ip_str = self.ip_address or "Unknown IP"
-
-        # Use friendly_type if available, otherwise fall back to name or device_id
-        display_name = self.friendly_type or self.name or f"Device {self.device_id[:8]}"
-
-        return f"{icon} {display_name} ({ip_str}) - {status}"
+        display_name = self.friendly_type or self.name or f"KKT Kolbe {self.device_id[:8]}"
+        return f"{icon} {display_name} ({self.ip_address or '?'})"
 
 
 class SmartDiscovery:
@@ -284,123 +280,12 @@ class SmartDiscovery:
             _LOGGER.warning(f"Smart Discovery: API enrichment failed: {err}")
 
     def _detect_device_type(self, api_device: dict[str, Any]) -> tuple[str, str, str]:
-        """Detect device type from API response using KNOWN_DEVICES.
+        """Return (device_type, product_name, friendly_type) of an API device."""
+        from .helpers.device_detection import detect_device_type_from_api
+        from .helpers.device_detection import friendly_type_for
 
-        Args:
-            api_device: Device dict from Tuya API
-
-        Returns:
-            Tuple of (device_type, product_name, friendly_type)
-        """
-        from .device_types import KNOWN_DEVICES
-        from .device_types import find_device_by_device_id
-        from .device_types import find_device_by_product_name
-
-        tuya_category = api_device.get("category", "").lower()
-        api_product_name = api_device.get("product_name", "Unknown Device")
-        device_name = api_device.get("name", "").lower()
-        product_id = api_device.get("product_id", "")
-        device_id = api_device.get("id", "")
-
-        _LOGGER.debug(
-            f"Smart Discovery detecting: product_id={product_id}, device_id={device_id[:12] if device_id else 'N/A'}, "
-            f"category={tuya_category}"
-        )
-
-        # Method 1: Try to match by Tuya product_id (most accurate)
-        if product_id:
-            device_info = find_device_by_product_name(product_id)
-            if device_info:
-                for device_key, info in KNOWN_DEVICES.items():
-                    product_names = info.get("product_names", [])
-                    if isinstance(product_names, list) and product_id in product_names:
-                        friendly_type = str(info.get("name", device_key))
-                        _LOGGER.info(f"Smart Discovery: Detected {friendly_type} by product_id")
-                        return (device_key, product_id, friendly_type)
-
-        # Method 2: Try to match by device_id pattern
-        if device_id:
-            device_info = find_device_by_device_id(device_id)
-            if device_info:
-                for device_key, info in KNOWN_DEVICES.items():
-                    # Check exact match
-                    device_ids = info.get("device_ids", [])
-                    if isinstance(device_ids, list) and device_id in device_ids:
-                        friendly_type = str(info.get("name", device_key))
-                        product_names = info.get("product_names", [])
-                        prod_name = (
-                            str(product_names[0]) if isinstance(product_names, list) and product_names else device_key
-                        )
-                        _LOGGER.info(f"Smart Discovery: Detected {friendly_type} by device_id")
-                        return (device_key, prod_name, friendly_type)
-                    # Check pattern match
-                    patterns = info.get("device_id_patterns", [])
-                    if isinstance(patterns, list):
-                        for pattern in patterns:
-                            if isinstance(pattern, str) and device_id.startswith(pattern):
-                                friendly_type = str(info.get("name", device_key))
-                                product_names = info.get("product_names", [])
-                                prod_name = (
-                                    str(product_names[0])
-                                    if isinstance(product_names, list) and product_names
-                                    else device_key
-                                )
-                                _LOGGER.info(f"Smart Discovery: Detected {friendly_type} by device_id pattern")
-                                return (device_key, prod_name, friendly_type)
-
-        # Method 3: Category-based detection with keyword matching
-        search_text = f"{api_product_name} {device_name}".lower()
-
-        if tuya_category == "kfj":  # Oven category
-            friendly_type = str(KNOWN_DEVICES.get("eb8313hc_oven", {}).get("name", "EB8313HC Oven"))
-            return ("eb8313hc_oven", "be8ooigdvjvy1q4a", friendly_type)
-        elif tuya_category == "dcl":  # Cooktop category
-            friendly_type = str(KNOWN_DEVICES.get("ind7705hc_cooktop", {}).get("name", "Induction Cooktop"))
-            return ("ind7705hc_cooktop", "p8volecsgzdyun29", friendly_type)
-        elif tuya_category == "yyj":  # Hood category
-            # Try to identify specific hood model
-            if "easy" in search_text and "hcm" in search_text:
-                friendly_type = str(KNOWN_DEVICES.get("easy_hcm_hood", {}).get("name", "EASY HCM Hood"))
-                return ("easy_hcm_hood", "xfw4ckzxljs4ncta", friendly_type)
-            elif "solo" in search_text:
-                friendly_type = str(KNOWN_DEVICES.get("solo_hcm_hood", {}).get("name", "SOLO HCM Hood"))
-                return ("solo_hcm_hood", "bgvbvjwomgbisd8x", friendly_type)
-            elif "ecco" in search_text:
-                friendly_type = str(KNOWN_DEVICES.get("ecco_hcm_hood", {}).get("name", "ECCO HCM Hood"))
-                return ("ecco_hcm_hood", "gwdgkteknzvsattn", friendly_type)
-            elif "flat" in search_text:
-                friendly_type = str(KNOWN_DEVICES.get("flat_hood", {}).get("name", "FLAT Hood"))
-                return ("flat_hood", "luoxakxm2vm9azwu", friendly_type)
-            elif "hermes" in search_text:
-                friendly_type = str(KNOWN_DEVICES.get("hermes_style_hood", {}).get("name", "HERMES & STYLE Hood"))
-                return ("hermes_style_hood", "ypaixllljc2dcpae", friendly_type)
-            else:
-                # Default hood
-                friendly_type = str(KNOWN_DEVICES.get("default_hood", {}).get("name", "Range Hood"))
-                return ("default_hood", "default_hood", friendly_type)
-
-        # Method 4: Fallback keyword detection
-        if any(kw in search_text for kw in ["oven", "backofen", "eb831", "elektroherd"]):
-            friendly_type = str(KNOWN_DEVICES.get("eb8313hc_oven", {}).get("name", "EB8313HC Oven"))
-            return ("eb8313hc_oven", "be8ooigdvjvy1q4a", friendly_type)
-        elif "ind" in search_text or "cooktop" in search_text or "kochfeld" in search_text:
-            friendly_type = str(KNOWN_DEVICES.get("ind7705hc_cooktop", {}).get("name", "Induction Cooktop"))
-            return ("ind7705hc_cooktop", "p8volecsgzdyun29", friendly_type)
-        elif any(kw in search_text for kw in ["hood", "hermes", "style", "ecco", "solo", "hcm", "dunst", "abzug"]):
-            if "easy" in search_text and "hcm" in search_text:
-                friendly_type = str(KNOWN_DEVICES.get("easy_hcm_hood", {}).get("name", "EASY HCM Hood"))
-                return ("easy_hcm_hood", "xfw4ckzxljs4ncta", friendly_type)
-            elif "solo" in search_text:
-                friendly_type = str(KNOWN_DEVICES.get("solo_hcm_hood", {}).get("name", "SOLO HCM Hood"))
-                return ("solo_hcm_hood", "bgvbvjwomgbisd8x", friendly_type)
-            elif "ecco" in search_text:
-                friendly_type = str(KNOWN_DEVICES.get("ecco_hcm_hood", {}).get("name", "ECCO HCM Hood"))
-                return ("ecco_hcm_hood", "gwdgkteknzvsattn", friendly_type)
-            friendly_type = str(KNOWN_DEVICES.get("default_hood", {}).get("name", "Range Hood"))
-            return ("default_hood", "default_hood", friendly_type)
-
-        # Default: unknown device
-        return ("auto", api_product_name, "KKT Kolbe Device")
+        device_type, product_name = detect_device_type_from_api(api_device)
+        return (device_type, product_name, friendly_type_for(device_type))
 
     def _update_ready_status(self) -> None:
         """Update ready_to_add status for all devices."""
@@ -446,12 +331,6 @@ async def async_get_configured_device_ids(hass: HomeAssistant) -> set[str]:
     Returns:
         Set of configured device IDs
     """
-    from .const import DOMAIN
+    from .helpers.entries import configured_device_ids
 
-    configured_ids = set()
-    for entry in hass.config_entries.async_entries(DOMAIN):
-        device_id = entry.data.get("device_id")
-        if device_id:
-            configured_ids.add(device_id)
-
-    return configured_ids
+    return configured_device_ids(hass)

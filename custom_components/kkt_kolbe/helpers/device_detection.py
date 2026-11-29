@@ -37,9 +37,11 @@ def detect_device_type_from_api(device: dict[str, Any]) -> tuple[str, str]:
     device_name = device.get("name", "").lower()
 
     _LOGGER.debug(
-        f"Device detection: product_id={product_id}, "
-        f"device_id={device_id[:12] if device_id else 'N/A'}, "
-        f"category={tuya_category}, product_name={api_product_name}"
+        "Device detection: product_id=%s, device_id=%s, category=%s, product_name=%s",
+        product_id,
+        device_id[:12] if device_id else "N/A",
+        tuya_category,
+        api_product_name,
     )
 
     # Method 1: Match by Tuya product_id (most accurate)
@@ -48,7 +50,7 @@ def detect_device_type_from_api(device: dict[str, Any]) -> tuple[str, str]:
         if device_info:
             for device_key, info in KNOWN_DEVICES.items():
                 if product_id in info.get("product_names", []):
-                    _LOGGER.info(f"Detected device by product_id: {device_key} ({product_id})")
+                    _LOGGER.debug("Detected device by product_id: %s (%s)", device_key, product_id)
                     return (device_key, product_id)
 
     # Method 2: Match by device_id pattern
@@ -63,7 +65,7 @@ def detect_device_type_from_api(device: dict[str, Any]) -> tuple[str, str]:
                     product_name = (
                         str(product_names[0]) if isinstance(product_names, list) and product_names else device_key
                     )
-                    _LOGGER.info(f"Detected device by device_id: {device_key} ({device_id[:12]}...)")
+                    _LOGGER.debug("Detected device by device_id: %s", device_key)
                     return (device_key, product_name)
                 # Check pattern match
                 patterns = info.get("device_id_patterns", [])
@@ -75,7 +77,7 @@ def detect_device_type_from_api(device: dict[str, Any]) -> tuple[str, str]:
                                 if isinstance(product_names, list) and product_names
                                 else device_key
                             )
-                            _LOGGER.info(f"Detected device by device_id pattern: {device_key} ({pattern}*)")
+                            _LOGGER.debug("Detected device by device_id pattern: %s (%s*)", device_key, pattern)
                             return (device_key, product_name)
 
     # Method 3: Category-based detection
@@ -137,8 +139,6 @@ def detect_device_type_from_device_id(device_id: str) -> tuple[str, str, str]:
     if not device_id:
         return ("auto", "auto", "KKT Kolbe Device")
 
-    _LOGGER.debug(f"Detecting device type from device_id: {device_id[:12]}...")
-
     # Check each known device for matches
     for device_key, info in KNOWN_DEVICES.items():
         device_ids = info.get("device_ids", [])
@@ -148,7 +148,7 @@ def detect_device_type_from_device_id(device_id: str) -> tuple[str, str, str]:
         # Check exact device_id match
         if isinstance(device_ids, list) and device_id in device_ids:
             product_name = str(product_names[0]) if isinstance(product_names, list) and product_names else device_key
-            _LOGGER.info(f"Detected device by exact device_id: {device_key} -> {friendly_name}")
+            _LOGGER.debug("Detected device by exact device_id: %s", device_key)
             return (device_key, product_name, friendly_name)
 
         # Check device_id pattern match
@@ -159,12 +159,83 @@ def detect_device_type_from_device_id(device_id: str) -> tuple[str, str, str]:
                     product_name = (
                         str(product_names[0]) if isinstance(product_names, list) and product_names else device_key
                     )
-                    _LOGGER.info(f"Detected device by pattern {pattern}*: {device_key} -> {friendly_name}")
+                    _LOGGER.debug("Detected device by pattern %s*: %s", pattern, device_key)
                     return (device_key, product_name, friendly_name)
 
     # No match found
-    _LOGGER.debug(f"No device_id pattern matched for {device_id[:12]}, using defaults")
     return ("auto", "auto", "KKT Kolbe Device")
+
+
+def friendly_type_for(device_type: str, fallback: str = "KKT Kolbe Device") -> str:
+    """Return the model name of a KNOWN_DEVICES key, or the fallback."""
+    from ..device_types import KNOWN_DEVICES
+
+    info = KNOWN_DEVICES.get(device_type)
+    return str(info.get("name", device_type)) if info else fallback
+
+
+def is_kkt_api_device(device: dict[str, Any]) -> bool:
+    """Whether a Tuya IoT Platform device looks like a KKT Kolbe appliance.
+
+    Matches by name keywords or by the Tuya category of hoods, cooktops and
+    ovens. Used by every IoT Platform path so they list the same devices.
+    """
+    text = f"{device.get('product_name', '')} {device.get('name', '')}".lower()
+    category = str(device.get("category", "")).lower()
+    return any(keyword in text for keyword in _API_KEYWORDS) or category in ("yyj", "dcl", "kfj")
+
+
+_API_KEYWORDS = ("kkt", "kolbe", "range", "hood", "induction")
+_SHARING_KEYWORDS = (
+    "kkt",
+    "kolbe",
+    "hermes",
+    "ecco",
+    "solo",
+    "flat",
+    "easy",
+    "ploom",
+    "eb831",
+    "backofen",
+    "elektroherd",
+)
+
+
+def is_kkt_device(device: Any) -> tuple[bool, str | None]:
+    """Check if a SmartLife (Tuya sharing) device is a KKT Kolbe device.
+
+    Detection order: product_id in KNOWN_DEVICES, device_id (pattern), product
+    name starting with "KKT", then appliance category plus name keywords.
+
+    Returns:
+        (True, device_type) for a known model, (True, None) for a KKT device
+        of an unknown model, (False, None) otherwise.
+    """
+    from ..device_types import KNOWN_DEVICES
+
+    product_id = getattr(device, "product_id", None)
+    if product_id:
+        for device_key, info in KNOWN_DEVICES.items():
+            if product_id in info.get("product_names", []):
+                return (True, device_key)
+
+    device_id = getattr(device, "device_id", None)
+    if device_id:
+        device_type, _, _ = detect_device_type_from_device_id(device_id)
+        if device_type != "auto":
+            return (True, device_type)
+
+    product_name = getattr(device, "product_name", "") or ""
+    if product_name.upper().startswith("KKT"):
+        _LOGGER.info("KKT device of unknown model: %s (product_id=%s)", product_name, product_id)
+        return (True, None)
+
+    if getattr(device, "category", None) in ("yyj", "dcl", "kfj"):
+        search_text = f"{product_name} {getattr(device, 'name', '') or ''}".lower()
+        if any(keyword in search_text for keyword in _SHARING_KEYWORDS):
+            return (True, None)
+
+    return (False, None)
 
 
 def get_device_type_options() -> list[dict[str, str]]:
@@ -239,29 +310,24 @@ def detect_device_type_from_product_key(product_key: str, device_id: str = "") -
             return (device_type, friendly_name)
         return ("auto", "KKT Kolbe Device")
 
-    _LOGGER.debug(f"Detecting device type from product_key: {product_key}")
-
-    # Check if product_key matches any known device's product_names
+        # Check if product_key matches any known device's product_names
     for device_key, info in KNOWN_DEVICES.items():
         product_names = info.get("product_names", [])
         if isinstance(product_names, list) and product_key in product_names:
             friendly_name = str(info.get("name", device_key))
-            _LOGGER.info(f"Detected device by product_key: {product_key} -> {friendly_name}")
+            _LOGGER.debug("Detected device by product_key: %s -> %s", product_key, friendly_name)
             return (device_key, friendly_name)
 
     # Try keyword-based detection from product_key
     product_lower = product_key.lower()
 
     if any(kw in product_lower for kw in ["oven", "backofen", "eb831", "elektroherd", "kfj"]):
-        _LOGGER.info(f"Detected oven from product_key keywords: {product_key}")
         return ("eb8313hc_oven", "KKT Kolbe EB8313HC Oven")
 
     if "ind" in product_lower or "cooktop" in product_lower or "dcl" in product_lower:
-        _LOGGER.info(f"Detected cooktop from product_key keywords: {product_key}")
         return ("ind7705hc_cooktop", "IND7705HC Induction Cooktop")
 
     if any(kw in product_lower for kw in ["hermes", "style", "hood", "yyj"]):
-        _LOGGER.info(f"Detected hood from product_key keywords: {product_key}")
         return ("hermes_style_hood", "HERMES & STYLE Hood")
 
     if any(kw in product_lower for kw in ["solo", "ecco", "flat"]):
@@ -278,51 +344,4 @@ def detect_device_type_from_product_key(product_key: str, device_id: str = "") -
         if device_type != "auto":
             return (device_type, friendly_name)
 
-    _LOGGER.debug(f"No match for product_key: {product_key}, using auto")
     return ("auto", "KKT Kolbe Device")
-
-
-def enrich_device_info(
-    device_info: dict[str, Any],
-    device_id: str | None = None,
-    api_device: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Enrich device_info with detected device type.
-
-    Helper to ensure device_info always has device_type, product_name,
-    and friendly_type fields populated.
-
-    Args:
-        device_info: The device info dict to enrich.
-        device_id: Optional device ID for pattern-based detection.
-        api_device: Optional API response for API-based detection.
-
-    Returns:
-        The enriched device_info dict.
-    """
-    current_type = device_info.get("device_type", "auto")
-
-    # Only enrich if device_type is missing or "auto"
-    if current_type not in ("auto", None, ""):
-        return device_info
-
-    # Try API-based detection first
-    if api_device:
-        detected_type, detected_product = detect_device_type_from_api(api_device)
-        if detected_type != "auto":
-            device_info["device_type"] = detected_type
-            device_info["product_name"] = detected_product
-            _LOGGER.debug(f"Enriched device_type from API: {detected_type}")
-            return device_info
-
-    # Fall back to device_id pattern detection
-    device_id = device_id or device_info.get("device_id")
-    if device_id:
-        detected_type, detected_product, detected_friendly = detect_device_type_from_device_id(device_id)
-        if detected_type != "auto":
-            device_info["device_type"] = detected_type
-            device_info["product_name"] = detected_product
-            device_info["friendly_type"] = detected_friendly
-            _LOGGER.debug(f"Enriched device_type from device_id: {detected_type}")
-
-    return device_info

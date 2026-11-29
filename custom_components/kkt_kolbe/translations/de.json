@@ -3,543 +3,296 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "KKT Kolbe Integration Einrichtung",
-        "description": "Wählen Sie die Einrichtungsmethode für KKT Kolbe Geräte.\n\n**Empfohlen:** SmartLife (kein Entwicklerkonto erforderlich)",
-        "data": {
-          "setup_method": "Einrichtungsmethode"
-        },
-        "data_description": {
-          "setup_method": "Wählen Sie Ihre bevorzugte Einrichtungsmethode"
+        "title": "KKT Kolbe Gerät hinzufügen",
+        "description": "Wie soll das Gerät hinzugefügt werden?\n\n**SmartLife / Tuya Smart App** ist am einfachsten und braucht kein Entwicklerkonto.",
+        "menu_options": {
+          "smartlife": "SmartLife / Tuya Smart App (empfohlen)",
+          "smart_discovery": "Netzwerksuche mit Tuya IoT Platform",
+          "discovery": "Nur Netzwerksuche (Local Key nötig)",
+          "manual": "Adresse und Geräte-ID eingeben",
+          "api_only": "Tuya IoT Platform (Entwicklerkonto)"
         }
       },
-      "smartlife_check_existing": {
-        "title": "SmartLife Konto",
-        "description": "{account_count} vorhandene(s) SmartLife-Konto(en) gefunden.\n\nSie können ein vorhandenes Konto verwenden, um weitere Geräte ohne erneute Authentifizierung hinzuzufügen, oder ein neues Konto erstellen.",
+      "smartlife": {
+        "title": "SmartLife-Konto",
+        "description": "Ein SmartLife-Konto ist bereits angemeldet. Füge ein Gerät daraus hinzu oder melde dich mit einem anderen Konto an.",
+        "menu_options": {
+          "smartlife_use_existing": "Gerät des angemeldeten Kontos hinzufügen",
+          "smartlife_user_code": "Mit anderem Konto anmelden"
+        }
+      },
+      "smartlife_use_existing": {
+        "title": "Konto wählen",
         "data": {
-          "account_choice": "Konto auswählen"
-        },
-        "data_description": {
-          "account_choice": "Wählen Sie ein vorhandenes Konto oder erstellen Sie ein neues"
+          "account": "Konto"
         }
       },
       "smartlife_user_code": {
-        "title": "SmartLife Benutzercode",
-        "description": "Geben Sie Ihren SmartLife/Tuya Smart App Benutzercode ein.\n\n**So finden Sie Ihren Benutzercode:**\n1. Öffnen Sie die SmartLife oder Tuya Smart App\n2. Gehen Sie zu **Profil** (unten rechts)\n3. Tippen Sie auf das **Einstellungen**-Symbol (oben rechts)\n4. Wählen Sie **Konto und Sicherheit**\n5. Finden Sie Ihren **Benutzercode** unten\n\n**Hinweis:** Funktioniert mit SmartLife und Tuya Smart Apps - das richtige Schema wird automatisch erkannt.",
+        "title": "SmartLife-Benutzercode",
+        "description": "Gib den Benutzercode deiner SmartLife- oder Tuya-Smart-App ein.\n\n**So findest du ihn:** App öffnen, **Ich**, das **Einstellungen**-Symbol, **Konto und Sicherheit**. Der Benutzercode steht ganz unten.",
         "data": {
           "user_code": "Benutzercode"
         },
         "data_description": {
-          "user_code": "Ihr Benutzercode aus der SmartLife/Tuya Smart App (zu finden unter Profil > Einstellungen > Konto und Sicherheit)"
+          "user_code": "Funktioniert mit SmartLife und Tuya Smart, die App wird automatisch erkannt."
         }
       },
       "smartlife_scan": {
         "title": "QR-Code scannen",
-        "description": "Scannen Sie diesen QR-Code mit Ihrer SmartLife oder Tuya Smart App:\n\n**Anleitung:**\n1. Öffnen Sie die SmartLife/Tuya Smart App\n2. Tippen Sie auf **Profil** (unten rechts)\n3. Tippen Sie auf das **Scan**-Symbol (oben rechts)\n4. Scannen Sie den QR-Code oben\n5. **Bestätigen Sie die Anmeldung** in der App\n6. Klicken Sie unten auf **Absenden**",
+        "description": "Tippe in der SmartLife- oder Tuya-Smart-App auf **Ich**, dann oben auf das **Scan**-Symbol, scanne diesen Code und bestätige die Anmeldung in der App. Wähle danach **Absenden**.\n\nDer Code gilt {timeout} Sekunden.",
         "data": {
-          "qr_code": ""
+          "qr_code": "QR-Code"
         }
       },
+      "smartlife_check_login": {
+        "title": "Warte auf die App"
+      },
       "smartlife_scan_timeout": {
-        "title": "Zeitüberschreitung",
-        "description": "Der QR-Code-Scan ist abgelaufen. Dies kann passieren, wenn:\n- Der QR-Code nicht rechtzeitig gescannt wurde\n- Die Anmeldung nicht in der App bestätigt wurde\n\nMöchten Sie es erneut versuchen?",
-        "data": {
-          "retry": "Neuen QR-Code generieren",
-          "back": "Zurück zur Benutzercode-Eingabe"
-        },
-        "data_description": {
-          "retry": "Einen neuen QR-Code generieren und erneut scannen",
-          "back": "Zurückgehen um einen anderen Benutzercode einzugeben"
+        "title": "Anmeldung nicht bestätigt",
+        "description": "Die Anmeldung wurde in der App nicht rechtzeitig bestätigt.",
+        "menu_options": {
+          "smartlife_scan_retry": "Neuen QR-Code anzeigen",
+          "smartlife_user_code": "Anderen Benutzercode eingeben"
         }
       },
       "smartlife_scan_failed": {
-        "title": "Authentifizierung fehlgeschlagen",
-        "description": "Die SmartLife-Authentifizierung ist fehlgeschlagen. Dies kann passieren, wenn:\n- Der falsche Benutzercode eingegeben wurde\n- Der QR-Code-Scan abgebrochen wurde\n- Ein Netzwerkfehler aufgetreten ist\n\nMöchten Sie es erneut versuchen?",
-        "data": {
-          "retry": "Erneut versuchen",
-          "back": "Zurück zur Benutzercode-Eingabe"
-        },
-        "data_description": {
-          "retry": "Einen neuen QR-Code generieren und erneut versuchen",
-          "back": "Zurückgehen um einen anderen Benutzercode einzugeben"
+        "title": "Anmeldung fehlgeschlagen",
+        "description": "Die App hat die Anmeldung abgelehnt, oder der Benutzercode gehört zu einem anderen Konto.",
+        "menu_options": {
+          "smartlife_scan_retry": "Neuen QR-Code anzeigen",
+          "smartlife_user_code": "Anderen Benutzercode eingeben"
         }
       },
       "smartlife_select_devices": {
-        "title": "Gerät auswählen",
-        "description": "{kkt_device_count} KKT Kolbe Gerät(e) in Ihrem SmartLife-Konto gefunden.\n\n{account_info}\n\nWählen Sie das Gerät aus, das Sie zu Home Assistant hinzufügen möchten.\n\n**Wichtig:** Pro Setup-Durchlauf wird nur **ein Gerät** hinzugefügt. Um mehrere Geräte hinzuzufügen, führen Sie diese Einrichtung für jedes weitere Gerät erneut aus.",
+        "title": "Gerät wählen",
+        "description": "{kkt_device_count} KKT-Kolbe-Gerät(e) des Kontos sind noch nicht hinzugefügt. Wähle eins, für weitere Geräte die Einrichtung erneut starten.",
         "data": {
-          "selected_devices": "KKT Kolbe Gerät",
-          "use_manual": "Stattdessen manuelle Geräte-ID-Eingabe verwenden"
-        },
-        "data_description": {
-          "selected_devices": "Wählen Sie das KKT Kolbe Gerät zum Hinzufügen (ein Gerät pro Setup)",
-          "use_manual": "Falls Ihr Gerät nicht aufgelistet ist, verwenden Sie die manuelle Konfiguration"
+          "selected_devices": "Gerät"
         }
       },
       "smartlife_select_device_type": {
-        "title": "Gerätetyp auswählen",
-        "description": "Das Gerät **{device_name}** konnte nicht automatisch identifiziert werden.\n\nBitte wählen Sie den korrekten Gerätetyp aus der Liste unten.\n\n**Tipp:** Wenn Ihr spezifisches Modell nicht aufgeführt ist, wählen Sie 'Default Hood - Generische Dunstabzugshaube' für grundlegende Funktionalität.",
+        "title": "Modell wählen",
+        "description": "**{device_name}** ist ein KKT-Kolbe-Gerät, dessen Modell noch nicht bekannt ist (Produkt {product_name}, ID {product_id}, Kategorie {category}).\n\nWähle das ähnlichste Modell. Bitte melde die Produkt-ID auch in einem Issue, damit es künftig erkannt wird.",
         "data": {
-          "device_type": "Gerätetyp"
-        },
-        "data_description": {
-          "device_type": "Wählen Sie das Modell, das zu Ihrem KKT Kolbe Gerät passt"
+          "device_type": "Modell"
         }
       },
-      "smart_discovery": {
-        "title": "Smart Discovery",
-        "description": "Automatische Geräteerkennung mit API-Anreicherung.\n\nGefunden: {found_count} Gerät(e), {ready_count} bereit für One-Click-Setup.\n\n{discovery_status}",
+      "smartlife_find_ip": {
+        "title": "Suche das Gerät"
+      },
+      "smartlife_reauth": {
+        "title": "Erneut bei SmartLife anmelden",
+        "description": "Die SmartLife-Anmeldung von **{device_name}** ist abgelaufen. Gib den Benutzercode der App ein, um einen neuen QR-Code anzuzeigen.",
         "data": {
-          "selected_device": "Gerät auswählen",
-          "retry_discovery": "Erneut suchen",
-          "back_to_user": "Zurück zur Methodenauswahl"
-        },
-        "data_description": {
-          "selected_device": "Wählen Sie Ihr KKT Kolbe Gerät",
-          "retry_discovery": "Erneut nach Geräten im Netzwerk suchen",
-          "back_to_user": "Zurück zur Auswahl der Einrichtungsmethode"
+          "user_code": "Benutzercode"
         }
       },
       "discovery": {
-        "title": "Geräteerkennung",
-        "description": "Erkennungsstatus: {discovery_status}\n\nGefundene Geräte: {found_devices}\n\n{fallback_info}",
+        "title": "Durchsuche das Netzwerk"
+      },
+      "discovery_none": {
+        "title": "Kein neues Gerät gefunden",
+        "description": "Kein noch nicht hinzugefügtes Gerät hat sich im Netzwerk gemeldet. Prüfe, ob es eingeschaltet und im selben Netz wie Home Assistant ist.",
+        "menu_options": {
+          "discovery_retry": "Erneut suchen",
+          "manual": "Adresse und Geräte-ID eingeben"
+        }
+      },
+      "discovery_select": {
+        "title": "Gerät wählen",
+        "description": "{found_devices} Gerät(e) gefunden. Im nächsten Schritt brauchst du den Local Key des Geräts.",
         "data": {
-          "selected_device": "Gerät auswählen",
-          "retry_discovery": "Erkennung wiederholen",
-          "use_manual_config": "Manuelle Konfiguration verwenden"
-        },
-        "data_description": {
-          "selected_device": "Wählen Sie Ihr KKT Kolbe Gerät aus den erkannten Geräten",
-          "retry_discovery": "Erneut nach Geräten im Netzwerk suchen",
-          "use_manual_config": "Gerät manuell mit IP und Geräte-ID konfigurieren"
+          "selected_device": "Gerät"
+        }
+      },
+      "smart_discovery": {
+        "title": "Durchsuche das Netzwerk"
+      },
+      "smart_discovery_none": {
+        "title": "Kein neues Gerät gefunden",
+        "description": "Weder die Netzwerksuche noch die Tuya IoT Platform haben ein noch nicht hinzugefügtes Gerät geliefert.",
+        "menu_options": {
+          "smart_discovery_retry": "Erneut suchen",
+          "manual": "Adresse und Geräte-ID eingeben"
+        }
+      },
+      "smart_discovery_select": {
+        "title": "Gerät wählen",
+        "description": "{found_count} Gerät(e) gefunden, {ready_count} lassen sich direkt hinzufügen (✅). Bei Geräten mit 🔑 fehlt der Local Key.",
+        "data": {
+          "selected_device": "Gerät"
         }
       },
       "manual": {
-        "title": "Manuelle Konfiguration",
-        "description": "Geben Sie die Details Ihres KKT Kolbe Geräts manuell ein.\n\n**Tipp:** Wenn Ihr spezifisches Modell nicht aufgeführt ist, wählen Sie 'Default Hood - Generische Dunstabzugshaube' für grundlegende Steuerung.",
+        "title": "Gerät eingeben",
+        "description": "Ist dein Modell nicht aufgeführt, wähle die allgemeine Haube.",
         "data": {
-          "host": "IP-Adresse",
+          "ip_address": "IP-Adresse",
           "device_id": "Geräte-ID",
-          "device_type": "Gerätetyp",
-          "back_to_discovery": "Zurück zur Erkennung"
+          "device_type": "Modell"
         },
         "data_description": {
-          "host": "IP-Adresse Ihres KKT Kolbe Geräts (z.B. 192.168.1.100)",
-          "device_id": "20-stellige Geräte-ID aus der Smart Life App",
-          "device_type": "Wählen Sie Ihr spezifisches Modell oder 'Default Hood' wenn unbekannt",
-          "back_to_discovery": "Zurück zur automatischen Geräteerkennung"
+          "ip_address": "Adresse des Geräts im Heimnetz, z. B. 192.168.1.100",
+          "device_id": "Mindestens 20 Zeichen, steht in der App unter den Geräteinformationen"
         }
       },
       "authentication": {
-        "title": "Geräte-Authentifizierung",
-        "description": "Geben Sie den Local Key für Ihr Gerät ein.\n\n**Gerät:** {device_name}\n**Geräte-ID:** {device_id}\n**IP-Adresse:** {ip_address}\n\n**So erhalten Sie den Local Key:**\nDer Local Key wird von der Tuya IoT Platform abgerufen. Folgen Sie unserer Einrichtungsanleitung für den API-Zugang.\n\n[Einrichtungsanleitung]({setup_guide_url}) | [Tuya IoT Platform]({tuya_iot_url})",
+        "title": "Local Key",
+        "description": "Local Key von **{device_name}** ({ip_address}).",
         "data": {
           "local_key": "Local Key",
-          "test_connection": "Verbindung testen",
-          "back_to_previous": "Zurück zum vorherigen Schritt"
+          "test_connection": "Verbindung testen"
         },
         "data_description": {
-          "local_key": "16-stelliger lokaler Verschlüsselungsschlüssel von der Tuya IoT Platform",
-          "test_connection": "Verbindung mit dem angegebenen Local Key testen",
-          "back_to_previous": "Zurück zur Geräteauswahl oder manuellen Konfiguration"
-        }
-      },
-      "zeroconf_confirm": {
-        "title": "Gerät erkannt",
-        "description": "Ein KKT Kolbe Gerät wurde automatisch in Ihrem Netzwerk erkannt.\n\n**Gerät:** {device_name}\n**Geräte-ID:** {device_id}\n**IP-Adresse:** {ip_address}\n**Typ:** {product_name}\n\nKlicken Sie auf Absenden, um dieses Gerät hinzuzufügen."
-      },
-      "zeroconf_authenticate": {
-        "title": "Geräte-Authentifizierung erforderlich",
-        "description": "Ein Gerät wurde erkannt, erfordert jedoch eine Authentifizierung.\n\n**Gerät:** {device_name}\n**Geräte-ID:** {device_id}\n**IP-Adresse:** {ip_address}\n\n**So erhalten Sie den Local Key:**\nDer Local Key ist ein 16-stelliger Verschlüsselungsschlüssel von der Tuya IoT Platform.\n\n[Einrichtungsanleitung]({setup_guide_url}) | [Tuya IoT Platform]({tuya_iot_url})\n\n**Alternative:** Konfigurieren Sie API-Zugangsdaten, um den Local Key automatisch abzurufen.",
-        "data": {
-          "local_key": "Local Key",
-          "configure_api": "Stattdessen API konfigurieren"
-        },
-        "data_description": {
-          "local_key": "16-stelliger lokaler Verschlüsselungsschlüssel von der Tuya IoT Platform",
-          "configure_api": "Tuya Cloud API einrichten, um Local Key automatisch abzurufen"
-        }
-      },
-      "zeroconf_api_credentials": {
-        "title": "Tuya Cloud API Einrichtung",
-        "description": "Geben Sie Ihre Tuya Cloud API-Zugangsdaten ein, um Geräteinformationen automatisch abzurufen.\n\n**So erhalten Sie API-Zugangsdaten:**\n1. Gehen Sie zur [Tuya IoT Platform]({tuya_iot_url})\n2. Erstellen Sie ein Cloud-Projekt (Smart Home Typ)\n3. Verknüpfen Sie Ihr Smart Life App-Konto\n4. Kopieren Sie Access ID und Access Secret\n\n[Ausführliche Einrichtungsanleitung]({setup_guide_url})",
-        "data": {
-          "api_client_id": "Access ID (Client ID)",
-          "api_client_secret": "Access Secret (Client Secret)",
-          "api_endpoint": "API-Region"
-        },
-        "data_description": {
-          "api_client_id": "Access ID aus Ihrem Tuya IoT Platform Cloud-Projekt",
-          "api_client_secret": "Access Secret aus Ihrem Tuya IoT Platform Cloud-Projekt",
-          "api_endpoint": "Wählen Sie Ihren regionalen API-Endpunkt (EU für Europa)"
-        }
-      },
-      "settings": {
-        "title": "Geräteeinstellungen",
-        "description": "Konfigurieren Sie erweiterte Einstellungen für {device_name}.\n\nEmpfohlen: {recommended_interval}",
-        "data": {
-          "update_interval": "Aktualisierungsintervall",
-          "enable_debug_logging": "Debug-Protokollierung aktivieren",
-          "enable_advanced_entities": "Erweiterte Entitäten aktivieren",
-          "zone_naming_scheme": "Zonenbenennung",
-          "back_to_authentication": "Zurück zur Authentifizierung"
-        },
-        "data_description": {
-          "update_interval": "Wie oft der Gerätestatus aktualisiert wird (Sekunden)",
-          "enable_debug_logging": "Detaillierte Protokollierung zur Fehlerbehebung aktivieren",
-          "enable_advanced_entities": "Alle Entitäten anzeigen inkl. Lüftergeschwindigkeit, RGB-Modus, Filterstatus",
-          "zone_naming_scheme": "Namenskonvention für Multi-Zonen-Geräte"
-        }
-      },
-      "confirmation": {
-        "title": "Einrichtung abgeschlossen",
-        "description": "Bitte bestätigen Sie Ihre Konfiguration:\n\n**Gerät:** {device_name}\n**IP:** {ip_address}\n**Geräte-ID:** {device_id}\n**Produkt:** {product_name}\n\n**Einstellungen:**\nAktualisierungsintervall: {update_interval} Sekunden\nDebug-Protokollierung: {debug_logging}\nErweiterte Entitäten: {advanced_entities}",
-        "data": {
-          "confirm": "Einrichtung bestätigen",
-          "finish_setup": "Einrichtung abschließen",
-          "back_to_settings": "Zurück zu Einstellungen"
-        },
-        "data_description": {
-          "finish_setup": "Integrations-Einrichtung abschließen"
+          "local_key": "16 Zeichen, siehe [Einrichtungsanleitung]({setup_guide_url})",
+          "test_connection": "Nur abschalten, wenn das Gerät gerade nicht erreichbar ist"
         }
       },
       "api_only": {
-        "title": "Tuya Cloud API Einrichtung",
-        "description": "Konfigurieren Sie Ihr Gerät über die Tuya Cloud API.\n\n**So erhalten Sie API-Zugangsdaten:**\n1. Gehen Sie zur [Tuya IoT Platform]({tuya_iot_url})\n2. Erstellen Sie ein Cloud-Projekt (Smart Home Typ)\n3. Verknüpfen Sie Ihr Smart Life App-Konto\n4. Kopieren Sie Access ID und Access Secret\n\n[Ausführliche Einrichtungsanleitung]({setup_guide_url})",
-        "data": {
-          "api_client_id": "Access ID (Client ID)",
-          "api_client_secret": "Access Secret (Client Secret)",
-          "api_endpoint": "API-Region"
-        },
-        "data_description": {
-          "api_client_id": "Access ID aus Ihrem Tuya IoT Platform Cloud-Projekt",
-          "api_client_secret": "Access Secret aus Ihrem Tuya IoT Platform Cloud-Projekt",
-          "api_endpoint": "Wählen Sie Ihren regionalen API-Endpunkt"
-        }
-      },
-      "api_device_selection": {
-        "title": "Gerät auswählen",
-        "description": "Wählen Sie Ihr KKT Kolbe Gerät aus der API-Erkennung.\n\n{device_count} Gerät(e) gefunden.",
-        "data": {
-          "selected_device": "Gerät",
-          "retry_discovery": "Erneut suchen"
-        },
-        "data_description": {
-          "selected_device": "Wählen Sie Ihr KKT Kolbe Gerät aus den erkannten Geräten",
-          "retry_discovery": "Geräteerkennung mit anderen API-Einstellungen wiederholen"
-        }
-      },
-      "api_choice": {
-        "title": "API-Zugangsdaten",
-        "description": "Gespeicherte API-Zugangsdaten verwenden oder neue eingeben.\n\n**Gespeicherte Zugangsdaten:** {stored_api_info}",
-        "data": {
-          "use_stored_api": "Gespeicherte API-Zugangsdaten verwenden",
-          "manage_api": "Neue Zugangsdaten eingeben"
-        },
-        "data_description": {
-          "use_stored_api": "Zuvor gespeicherte TinyTuya API-Zugangsdaten verwenden",
-          "manage_api": "Neue API-Zugangsdaten eingeben"
+        "title": "Tuya IoT Platform",
+        "description": "Gespeicherte Zugangsdaten: {stored_api_info}",
+        "menu_options": {
+          "api_use_stored": "Gespeicherte Zugangsdaten verwenden",
+          "api_credentials": "Andere Zugangsdaten eingeben"
         }
       },
       "api_credentials": {
-        "title": "Tuya Cloud API-Zugangsdaten",
-        "description": "Geben Sie Ihre Tuya Cloud API-Zugangsdaten ein.\n\n**So erhalten Sie API-Zugangsdaten:**\n1. Gehen Sie zur [Tuya IoT Platform]({tuya_iot_url})\n2. Erstellen Sie ein Cloud-Projekt (Smart Home Typ)\n3. Verknüpfen Sie Ihr Smart Life App-Konto\n4. Kopieren Sie Access ID und Access Secret\n\n[Ausführliche Einrichtungsanleitung]({setup_guide_url})",
+        "title": "Tuya IoT Platform",
+        "description": "Access ID und Secret deines Cloud-Projekts auf der [Tuya IoT Platform]({tuya_iot_url}). Siehe [Einrichtungsanleitung]({setup_guide_url}).",
         "data": {
-          "api_client_id": "Access ID (Client ID)",
-          "api_client_secret": "Access Secret (Client Secret)",
-          "api_endpoint": "API-Region"
+          "api_client_id": "Access ID",
+          "api_client_secret": "Access Secret",
+          "api_endpoint": "Rechenzentrum"
         },
         "data_description": {
-          "api_client_id": "Access ID aus Ihrem Tuya IoT Platform Cloud-Projekt",
-          "api_client_secret": "Access Secret aus Ihrem Tuya IoT Platform Cloud-Projekt",
-          "api_endpoint": "Wählen Sie Ihren regionalen API-Endpunkt"
+          "api_endpoint": "Das Rechenzentrum deines Cloud-Projekts"
         }
       },
-      "smartlife_reauth": {
-        "title": "SmartLife Token abgelaufen",
-        "description": "Die SmartLife-Authentifizierung fuer **{device_name}** ist abgelaufen.\n\nGib deinen SmartLife User Code ein um dich erneut anzumelden.\nDu findest ihn in der SmartLife App: Ich > Einstellungen > Konto und Sicherheit > User Code.",
+      "api_device_selection": {
+        "title": "Gerät wählen",
+        "description": "{device_count} KKT-Kolbe-Gerät(e) des Projekts sind noch nicht hinzugefügt.",
         "data": {
-          "user_code": "SmartLife User Code"
-        },
-        "data_description": {
-          "user_code": "6+ Zeichen Code aus der SmartLife App (z.B. Cx1i1Zh)"
+          "selected_device": "Gerät"
         }
+      },
+      "api_find_ip": {
+        "title": "Suche das Gerät"
+      },
+      "zeroconf_confirm": {
+        "title": "Gerät gefunden",
+        "description": "**{device_name}** ({product_name}) wurde unter {ip_address} gefunden und kann direkt hinzugefügt werden."
       },
       "reauth_confirm": {
-        "title": "Zugangsdaten aktualisieren",
-        "description": "Authentifizierungsdaten für {device_name} aktualisieren.\n\n**Local Key:** Wird von der Tuya IoT Platform nach Verknüpfung Ihres Smart Life Kontos abgerufen.\n**API-Zugangsdaten:** Access ID und Secret aus Ihrem Tuya Cloud-Projekt.\n\n[Einrichtungsanleitung]({setup_guide_url}) | [Tuya IoT Platform]({tuya_iot_url})",
+        "title": "Zugangsdaten erneuern",
+        "description": "Die Zugangsdaten von **{device_name}** funktionieren nicht mehr.",
         "data": {
-          "local_key": "Neuer Local Key",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API-Endpunkt"
+          "local_key": "Local Key",
+          "api_client_id": "Access ID",
+          "api_client_secret": "Access Secret",
+          "api_endpoint": "Rechenzentrum"
         },
         "data_description": {
-          "local_key": "Neuen 16-stelligen Local Key eingeben, wenn das Gerät zurückgesetzt wurde",
-          "api_client_id": "Aktualisierte Access ID von der Tuya IoT Platform",
-          "api_client_secret": "Aktualisiertes Access Secret von der Tuya IoT Platform",
-          "api_endpoint": "Regionaler API-Endpunkt für Ihr Konto"
+          "local_key": "Ein neuer Key entsteht, wenn das Gerät in der App neu hinzugefügt wird"
         }
       },
-      "reconfigure_menu": {
+      "reconfigure": {
         "title": "{device_name} neu konfigurieren",
-        "description": "Aktuelle Konfiguration:\n- IP: {current_ip}\n- Gerätetyp: {current_device_type}\n- API: {api_status}\n- Modus: {integration_mode}\n\nWählen Sie, was Sie ändern möchten:",
-        "data": {
-          "reconfigure_option": "Konfigurationsoption"
+        "description": "Adresse: {current_ip}\nModell: {current_device_type}",
+        "menu_options": {
+          "reconfigure_connection": "Adresse und Local Key",
+          "reconfigure_device_type": "Modell",
+          "reconfigure_api": "Tuya IoT Platform"
         }
       },
       "reconfigure_connection": {
-        "title": "Verbindungseinstellungen",
-        "description": "Verbindungseinstellungen für {device_name} aktualisieren.\nAktuelle IP: {current_ip}\n\n{local_key_hint}",
+        "title": "Adresse und Local Key",
         "data": {
           "ip_address": "IP-Adresse",
           "local_key": "Local Key",
           "test_connection": "Verbindung testen"
         },
         "data_description": {
-          "ip_address": "IP-Adresse des Geräts in Ihrem Netzwerk",
-          "local_key": "16-stelliger Verschlüsselungsschlüssel (leer lassen um aktuellen zu behalten)",
-          "test_connection": "Verbindung zum Gerät vor dem Speichern prüfen"
+          "local_key": "Leer lassen, um den gespeicherten Key zu behalten"
         }
       },
       "reconfigure_device_type": {
-        "title": "Gerätetyp",
-        "description": "Gerätetyp für {device_name} ändern.\nAktueller Typ: {current_device_type}\n\nDas Ändern des Gerätetyps lädt die Integration mit der neuen Entity-Konfiguration neu.",
+        "title": "Modell",
+        "description": "Das Modell bestimmt, welche Entitäten **{device_name}** hat.",
         "data": {
-          "device_type": "Gerätetyp"
-        },
-        "data_description": {
-          "device_type": "Wählen Sie das korrekte Modell für Ihr Gerät"
+          "device_type": "Modell"
         }
       },
       "reconfigure_api": {
-        "title": "API-Einstellungen",
-        "description": "Tuya Cloud API-Einstellungen für {device_name} konfigurieren.\nAktueller Status: {api_status}\n\n{secret_hint}",
+        "title": "Tuya IoT Platform",
+        "description": "Cloud-Verbindung von **{device_name}** als Ersatz für die lokale Verbindung.",
         "data": {
-          "api_enabled": "Tuya Cloud API aktivieren",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API-Region"
+          "api_enabled": "Tuya IoT Platform verwenden",
+          "api_client_id": "Access ID",
+          "api_client_secret": "Access Secret",
+          "api_endpoint": "Rechenzentrum"
         },
         "data_description": {
-          "api_enabled": "Hybrid-Modus mit Cloud API-Fallback aktivieren",
-          "api_client_id": "Access ID von der Tuya IoT Platform",
-          "api_client_secret": "Access Secret (leer lassen um aktuelles zu behalten)",
-          "api_endpoint": "Regionaler API-Endpunkt für Ihr Konto"
-        }
-      },
-      "reconfigure_all": {
-        "title": "Vollständige Neukonfiguration",
-        "description": "Alle Einstellungen für {device_name} aktualisieren.\n\n{hint}",
-        "data": {
-          "ip_address": "IP-Adresse",
-          "local_key": "Local Key",
-          "device_type": "Gerätetyp",
-          "api_enabled": "Tuya Cloud API aktivieren",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API-Region",
-          "test_connection": "Verbindung testen"
-        },
-        "data_description": {
-          "ip_address": "IP-Adresse des Geräts",
-          "local_key": "Local Key (leer lassen um aktuellen zu behalten)",
-          "device_type": "Gerätemodell",
-          "api_enabled": "Cloud API aktivieren",
-          "api_client_id": "Tuya API Client ID",
-          "api_client_secret": "Tuya API Secret (leer lassen um aktuelles zu behalten)",
-          "api_endpoint": "API-Region",
-          "test_connection": "Verbindung vor dem Speichern testen"
+          "api_client_secret": "Leer lassen, um das gespeicherte Secret zu behalten"
         }
       }
     },
     "progress": {
-      "smartlife_scanning": "Warte auf QR-Code-Scan..."
+      "local_scan": "Warte, bis sich Geräte im Netzwerk melden (bis zu 15 Sekunden).",
+      "smart_scan": "Durchsuche Netzwerk und Tuya IoT Platform (etwa 10 Sekunden).",
+      "qr_login": "Warte auf die Bestätigung der Anmeldung in der App (bis zu 30 Sekunden).",
+      "find_ip": "Suche die Adresse von {device_name} im Heimnetz (bis zu 10 Sekunden)."
     },
     "error": {
-      "cannot_connect": "Verbindung zum Gerät fehlgeschlagen. Prüfen Sie IP-Adresse und Netzwerk.",
-      "invalid_auth": "Ungültiger Local Key oder Authentifizierung fehlgeschlagen. Überprüfen Sie den 16-stelligen Schlüssel.",
-      "discovery_failed": "Geräteerkennung fehlgeschlagen. Stellen Sie sicher, dass das Gerät online ist.",
-      "device_not_found": "Ausgewähltes Gerät nicht gefunden",
-      "invalid_ip": "Ungültiges IP-Adressformat (z.B. 192.168.1.100)",
-      "invalid_device_id": "Ungültiges Geräte-ID-Format (muss 20+ Zeichen haben)",
-      "invalid_local_key": "Ungültiges Local Key Format (muss exakt 16 Zeichen haben)",
-      "connection_test_failed": "Verbindungstest fehlgeschlagen. Prüfen Sie die Geräteverfügbarkeit.",
-      "unknown": "Unerwarteter Fehler aufgetreten",
-      "missing_required_fields": "Bitte füllen Sie alle erforderlichen Felder aus",
-      "api_connection_failed": "Verbindung zur Tuya Cloud API fehlgeschlagen. Prüfen Sie die Internetverbindung.",
-      "api_auth_failed": "API-Authentifizierung fehlgeschlagen. Überprüfen Sie Access ID und Secret.",
-      "api_test_failed": "API-Verbindungstest fehlgeschlagen. Prüfen Sie Zugangsdaten und Region.",
-      "api_error": "API-Fehler aufgetreten",
-      "unknown_api_error": "Unbekannter API-Fehler aufgetreten",
-      "analysis_failed": "Geräteanalyse fehlgeschlagen",
-      "no_kkt_devices_found": "Keine KKT Kolbe Geräte in Ihrem SmartLife-Konto gefunden",
-      "missing_local_details": "Bitte geben Sie lokale Verbindungsdetails an",
-      "no_devices_found": "Keine Geräte im Netzwerk gefunden. Stellen Sie sicher, dass das Gerät eingeschaltet ist.",
-      "api_client_id_required": "API Client ID ist erforderlich, wenn API aktiviert ist.",
-      "api_client_id_invalid": "Access ID muss mindestens 10 Zeichen haben",
-      "api_client_secret_required": "API Client Secret ist erforderlich, wenn API aktiviert ist.",
-      "api_client_secret_invalid": "Access Secret muss mindestens 20 Zeichen haben",
-      "invalid_user_code": "Ungültiger Benutzercode. Bitte überprüfen Sie den Benutzercode in Ihrer SmartLife/Tuya Smart App.",
-      "no_devices_selected": "Bitte wählen Sie mindestens ein Gerät zum Hinzufügen aus.",
-      "smartlife_not_authenticated": "SmartLife-Authentifizierung nicht abgeschlossen. Bitte starten Sie die Einrichtung erneut.",
-      "all_devices_configured": "Alle gefundenen Geräte sind bereits konfiguriert.",
-      "no_devices_created": "Keine Geräte wurden erstellt. Bitte überprüfen Sie die Protokolle für Details."
+      "cannot_connect": "Keine Verbindung zum Gerät. Adresse und Netzwerk prüfen.",
+      "invalid_auth": "Das Gerät hat den Key abgelehnt, oder die Zugangsdaten sind falsch.",
+      "unknown": "Unerwarteter Fehler, siehe Protokoll.",
+      "invalid_ip": "Keine gültige IPv4-Adresse.",
+      "invalid_device_id": "Die Geräte-ID hat mindestens 20 Buchstaben und Ziffern.",
+      "invalid_local_key": "Der Local Key hat 16 Zeichen.",
+      "invalid_user_code": "Für diesen Benutzercode gibt es keinen QR-Code. Bitte in der App prüfen.",
+      "api_connection_failed": "Keine Verbindung zur Tuya IoT Platform.",
+      "api_test_failed": "Die Tuya IoT Platform hat die Zugangsdaten abgelehnt, oder das Rechenzentrum stimmt nicht.",
+      "api_client_id_required": "Die Access ID fehlt.",
+      "api_client_id_invalid": "Die Access ID hat mindestens 10 Zeichen.",
+      "api_client_secret_required": "Das Access Secret fehlt.",
+      "api_client_secret_invalid": "Das Access Secret hat mindestens 20 Zeichen.",
+      "no_kkt_devices_found": "Das Projekt enthält kein KKT-Kolbe-Gerät.",
+      "all_devices_configured": "Alle KKT-Kolbe-Geräte des Projekts sind bereits hinzugefügt.",
+      "device_not_found": "Das Gerät ist nicht mehr in der Liste."
     },
     "abort": {
-      "already_configured": "Gerät ist bereits konfiguriert",
-      "already_in_progress": "Konfiguration für dieses Gerät läuft bereits",
-      "no_device_id": "Geräte-ID konnte nicht aus der Erkennung ermittelt werden",
-      "no_local_key": "Kein Local Key verfügbar. Verwenden Sie Smart Discovery mit API-Zugangsdaten, um ihn automatisch abzurufen.",
-      "device_not_found": "Das ausgewählte Gerät wurde nicht gefunden. Es wurde möglicherweise aus Ihrem SmartLife-Konto entfernt.",
-      "no_devices_selected": "Es wurden keine Geräte ausgewählt. Bitte wählen Sie mindestens ein Gerät zum Hinzufügen aus.",
-      "reauth_successful": "Erneute Authentifizierung erfolgreich. Die Integration wurde neu geladen.",
-      "reauth_failed": "Erneute Authentifizierung fehlgeschlagen",
-      "reconfigure_failed": "Neukonfiguration fehlgeschlagen. Eintrag nicht gefunden.",
-      "reconfigure_successful": "Konfiguration erfolgreich aktualisiert. Die Integration wurde neu geladen.",
-      "smartlife_not_authenticated": "SmartLife-Authentifizierung wurde nicht abgeschlossen. Bitte starten Sie die Einrichtung erneut.",
-      "all_devices_configured": "Alle KKT Kolbe Geräte in Ihrem SmartLife-Konto sind bereits konfiguriert.",
-      "no_devices_created": "Keine Geräte wurden erstellt. Dies kann passieren, wenn alle ausgewählten Geräte bereits konfiguriert sind."
+      "already_configured": "Dieses Gerät ist bereits hinzugefügt.",
+      "already_in_progress": "Dieses Gerät wird bereits eingerichtet.",
+      "no_device_id": "Die Meldung enthielt keine Geräte-ID.",
+      "no_local_key": "Kein Local Key für dieses Gerät. Füge es über die SmartLife-App oder von Hand hinzu.",
+      "device_not_found": "Das Gerät ist nicht mehr im Konto.",
+      "device_not_supported": "Es wurde nichts hinzugefügt.",
+      "cannot_connect": "Keine Verbindung zur SmartLife-Cloud. Bitte später erneut versuchen.",
+      "no_kkt_devices_found": "Das Konto enthält kein KKT-Kolbe-Gerät.",
+      "all_devices_configured": "Alle KKT-Kolbe-Geräte des Kontos sind bereits hinzugefügt.",
+      "smartlife_not_authenticated": "Die SmartLife-Anmeldung wurde nicht abgeschlossen. Bitte neu starten.",
+      "reauth_failed": "Der Eintrag existiert nicht mehr.",
+      "reauth_successful": "Erneut angemeldet. Das Gerät wird neu geladen.",
+      "reconfigure_successful": "Gespeichert. Das Gerät wird neu geladen."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "KKT Kolbe Optionen",
-        "description": "Konfigurieren Sie Optionen für {device_name}.\n\nAktuelles Aktualisierungsintervall: {current_interval} Sekunden\n\n[Dokumentation]({documentation_url})",
+        "title": "Optionen von {device_name}",
+        "description": "Adresse, Local Key und Cloud-Zugang änderst du über **Neu konfigurieren**.",
         "data": {
-          "scan_interval": "Aktualisierungsintervall",
-          "new_local_key": "Neuer Local Key",
-          "api_enabled": "TinyTuya Cloud API aktivieren",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API-Endpunkt Region",
-          "enable_debug_logging": "Debug-Protokollierung aktivieren",
-          "enable_advanced_entities": "Erweiterte Entitäten aktivieren",
-          "zone_naming_scheme": "Zonenbenennung",
-          "disable_fan_auto_start": "Automatischen Lüfterstart deaktivieren",
-          "test_connection": "Verbindung testen"
+          "enable_advanced_entities": "Erweiterte Entitäten",
+          "disable_fan_auto_start": "Lüfter beim Einschalten aus lassen"
         },
         "data_description": {
-          "new_local_key": "Neuen Local Key eingeben, wenn das Gerät zurückgesetzt wurde (16 Zeichen)",
-          "api_enabled": "TinyTuya Cloud API für Hybrid-Modus aktivieren",
-          "api_client_id": "Access ID von der Tuya IoT Platform",
-          "api_client_secret": "Access Secret von der Tuya IoT Platform",
-          "api_endpoint": "Wählen Sie Ihren regionalen API-Endpunkt",
-          "enable_debug_logging": "Detaillierte Protokollierung zur Fehlerbehebung aktivieren",
-          "enable_advanced_entities": "Alle Entitäten anzeigen (Lüftergeschwindigkeit, RGB-Modus, Filterstatus)",
-          "zone_naming_scheme": "Benennung von Multi-Zonen-Entitäten",
-          "disable_fan_auto_start": "Beim Einschalten des Lichts oder der Stromversorgung wird der automatische Lüfterstart verhindert (nur Dunstabzugshauben)",
-          "test_connection": "Geräteverbindung nach Änderungen testen"
-        }
-      },
-      "smartlife_account": {
-        "title": "SmartLife Account Optionen",
-        "description": "Wählen Sie eine Option für den SmartLife Account ({account_name}).",
-        "menu_options": {
-          "renew_token": "Token erneuern (Neu authentifizieren)",
-          "account_settings": "Account-Einstellungen"
-        }
-      },
-      "renew_token": {
-        "title": "SmartLife Token erneuern",
-        "description": "Scannen Sie diesen QR-Code mit der **SmartLife** App um Ihre Authentifizierung zu erneuern.\n\n**Anleitung:**\n1. Öffnen Sie die SmartLife App\n2. Tippen Sie auf Ihr Profil (unten rechts)\n3. Tippen Sie auf das Scan-Symbol (oben rechts)\n4. Scannen Sie den Code unten\n5. Bestätigen Sie in der App\n6. Klicken Sie unten auf 'Absenden'",
-        "data": {
-          "qr_code": "QR-Code"
-        }
-      },
-      "account_settings": {
-        "title": "SmartLife Account-Einstellungen",
-        "description": "Konfigurieren Sie Einstellungen für SmartLife Account ({account_name}).",
-        "data": {
-          "enable_debug_logging": "Debug-Protokollierung aktivieren"
-        },
-        "data_description": {
-          "enable_debug_logging": "Detaillierte Protokollierung zur Fehlerbehebung aktivieren"
-        }
-      },
-      "smartlife_device": {
-        "title": "SmartLife Geräte-Optionen",
-        "description": "Konfigurieren Sie Optionen für {device_name}.\n\nAktuelles Aktualisierungsintervall: {current_interval} Sekunden",
-        "data": {
-          "scan_interval": "Aktualisierungsintervall",
-          "new_local_key": "Neuer Local Key",
-          "enable_debug_logging": "Debug-Protokollierung aktivieren",
-          "enable_advanced_entities": "Erweiterte Entitäten aktivieren",
-          "zone_naming_scheme": "Zonenbenennung",
-          "disable_fan_auto_start": "Automatischen Lüfterstart deaktivieren",
-          "test_connection": "Verbindung testen"
-        },
-        "data_description": {
-          "new_local_key": "Neuen Local Key eingeben, wenn das Gerät zurückgesetzt wurde (16 Zeichen)",
-          "enable_debug_logging": "Detaillierte Protokollierung zur Fehlerbehebung aktivieren",
-          "enable_advanced_entities": "Alle Entitäten anzeigen (Lüftergeschwindigkeit, RGB-Modus, Filterstatus)",
-          "zone_naming_scheme": "Benennung von Multi-Zonen-Entitäten",
-          "disable_fan_auto_start": "Beim Einschalten des Lichts oder der Stromversorgung wird der automatische Lüfterstart verhindert (nur Dunstabzugshauben)",
-          "test_connection": "Geräteverbindung nach Änderungen testen",
-          "scan_interval": "Wie oft der Gerätestatus abgefragt wird (10–300 Sekunden)"
-        }
-      },
-      "device": {
-        "title": "KKT Kolbe Geräte-Optionen",
-        "description": "Konfigurieren Sie Optionen für {device_name}.\n\nAktuelles Aktualisierungsintervall: {current_interval} Sekunden\n\n[Dokumentation]({documentation_url})",
-        "data": {
-          "scan_interval": "Aktualisierungsintervall",
-          "new_local_key": "Neuer Local Key",
-          "api_enabled": "TinyTuya Cloud API aktivieren",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API-Endpunkt Region",
-          "enable_debug_logging": "Debug-Protokollierung aktivieren",
-          "enable_advanced_entities": "Erweiterte Entitäten aktivieren",
-          "zone_naming_scheme": "Zonenbenennung",
-          "disable_fan_auto_start": "Automatischen Lüfterstart deaktivieren",
-          "test_connection": "Verbindung testen"
-        },
-        "data_description": {
-          "new_local_key": "Neuen Local Key eingeben, wenn das Gerät zurückgesetzt wurde (16 Zeichen)",
-          "api_enabled": "TinyTuya Cloud API für Hybrid-Modus aktivieren",
-          "api_client_id": "Access ID von der Tuya IoT Platform",
-          "api_client_secret": "Access Secret von der Tuya IoT Platform",
-          "api_endpoint": "Wählen Sie Ihren regionalen API-Endpunkt",
-          "enable_debug_logging": "Detaillierte Protokollierung zur Fehlerbehebung aktivieren",
-          "enable_advanced_entities": "Alle Entitäten anzeigen (Lüftergeschwindigkeit, RGB-Modus, Filterstatus)",
-          "zone_naming_scheme": "Benennung von Multi-Zonen-Entitäten",
-          "disable_fan_auto_start": "Beim Einschalten des Lichts oder der Stromversorgung wird der automatische Lüfterstart verhindert (nur Dunstabzugshauben)",
-          "test_connection": "Geräteverbindung nach Änderungen testen",
-          "scan_interval": "Wie oft der Gerätestatus abgefragt wird (10–300 Sekunden)"
+          "enable_advanced_entities": "Auch Entitäten wie Lüfterstufe, RGB-Modus und Filterstatus anlegen",
+          "disable_fan_auto_start": "Nur Hauben: Einschalten von Licht oder Haube startet den Lüfter nicht"
         }
       }
-    },
-    "error": {
-      "connection_test_failed": "Verbindungstest fehlgeschlagen - prüfen Sie die Geräteverfügbarkeit",
-      "invalid_local_key_length": "Local Key muss exakt 16 Zeichen lang sein",
-      "local_key_test_failed": "Verbindung mit neuem Local Key fehlgeschlagen. Überprüfen Sie den Schlüssel.",
-      "missing_device_info": "Geräteinformationen fehlen in der Konfiguration",
-      "api_client_id_required": "API Client ID ist erforderlich, wenn API aktiviert ist",
-      "api_client_id_invalid": "API Client ID muss mindestens 10 Zeichen haben",
-      "api_client_secret_required": "API Client Secret ist erforderlich, wenn API aktiviert ist",
-      "api_client_secret_invalid": "API Client Secret muss mindestens 20 Zeichen haben",
-      "api_test_failed": "Verbindung zur TinyTuya Cloud API fehlgeschlagen. Überprüfen Sie die Zugangsdaten.",
-      "invalid_region": "Ungültige Region ausgewählt",
-      "invalid_local_key": "Local Key muss exakt 16 Zeichen lang sein",
-      "qr_code_failed": "QR-Code konnte nicht generiert werden. Bitte versuchen Sie es später erneut.",
-      "auth_failed": "Authentifizierung fehlgeschlagen. Bitte scannen Sie den QR-Code erneut."
     }
   },
   "selector": {
-    "connection_method": {
-      "options": {
-        "discovery": "Automatische Erkennung",
-        "manual": "Manuelle Konfiguration"
-      }
-    },
-    "zone_naming": {
-      "options": {
-        "zone": "Zone 1, Zone 2, ...",
-        "numeric": "1, 2, 3, ...",
-        "custom": "Benutzerdefinierte Namen"
-      }
-    },
     "device_type": {
       "options": {
         "hermes_style_hood": "KKT Kolbe HERMES & STYLE (Dunstabzugshaube)",
@@ -551,16 +304,17 @@
         "easy_hcm_hood": "KKT Kolbe EASY HCM (Dunstabzugshaube)",
         "ind7705hc_cooktop": "KKT IND7705HC (Induktionskochfeld)",
         "eb8313hc_oven": "KKT Kolbe EB8313HC (Backofen)",
-        "default_hood": "Default Hood - Generische Dunstabzugshaube"
+        "default_hood": "Allgemeine Haube, HCM-Belegung (Modell unbekannt)",
+        "default_hood_hermes": "Allgemeine Haube, HERMES-Belegung",
+        "not_supported": "Dieses Gerät wird nicht unterstützt"
       }
     },
-    "setup_method": {
+    "api_endpoint": {
       "options": {
-        "smartlife": "SmartLife / Tuya Smart App (empfohlen, kein Entwicklerkonto nötig)",
-        "smart_discovery": "Smart Discovery (Netzwerkscan + API)",
-        "discovery": "Lokale Suche (nur Netzwerkscan)",
-        "manual": "Manuelle Einrichtung (IP + Local Key)",
-        "api_only": "Tuya IoT Platform (Entwicklerkonto)"
+        "eu": "Mitteleuropa",
+        "us": "Westamerika",
+        "cn": "China",
+        "in": "Indien"
       }
     }
   },
@@ -1052,7 +806,6 @@
     },
     "device_id_changed": {
       "title": "Geräte-ID hat sich geändert",
-      "description": "Das Gerät **{entry_title}** wurde im Netzwerk mit einer neuen Geräte-ID erkannt.\n\n**Alte Geräte-ID:** {old_device_id}\n**Neue Geräte-ID:** {new_device_id}\n**Neue IP-Adresse:** {new_ip}\n\nDies passiert typischerweise, wenn ein Gerät in der Tuya/SmartLife-App entfernt und erneut hinzugefügt wurde. Die Konfiguration muss aktualisiert werden, um das Gerät weiterhin zu steuern.",
       "fix_flow": {
         "step": {
           "update_device": {

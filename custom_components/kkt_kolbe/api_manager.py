@@ -163,29 +163,9 @@ class GlobalAPIManager:
                     # including product_id and local_key for proper detection
                     devices = await api_client.get_device_list_with_details()
 
-                    # Filter for KKT Kolbe devices
-                    kkt_devices = []
-                    for device in devices:
-                        product_name = device.get("product_name", "").lower()
-                        device_name = device.get("name", "").lower()
-                        category = device.get("category", "").lower()
+                    from .helpers.device_detection import is_kkt_api_device
 
-                        # Match by keywords or Tuya category
-                        is_kkt = any(
-                            keyword in f"{product_name} {device_name}"
-                            for keyword in ["kkt", "kolbe", "range", "hood", "induction"]
-                        )
-                        is_hood_category = category in ["yyj", "dcl"]  # Hood or Cooktop
-
-                        if is_kkt or is_hood_category:
-                            has_local_key = bool(device.get("local_key"))
-                            _LOGGER.info(
-                                f"Found KKT device: {device.get('name')} "
-                                f"(product_id={device.get('product_id', 'N/A')}, "
-                                f"local_key={'present' if has_local_key else 'MISSING'})"
-                            )
-                            kkt_devices.append(device)
-
+                    kkt_devices = [device for device in devices if is_kkt_api_device(device)]
                     return kkt_devices
 
         except Exception as err:

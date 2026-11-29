@@ -13,9 +13,6 @@ from hashlib import md5
 from typing import Any
 
 from Crypto.Cipher import AES
-from homeassistant.const import CONF_DEVICE_ID
-from homeassistant.const import CONF_HOST
-from homeassistant.const import CONF_IP_ADDRESS
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from zeroconf import ServiceBrowser
@@ -836,49 +833,10 @@ class KKTKolbeDiscovery(ServiceListener):
             # Get new IP address
             new_ip = str(info.parsed_addresses()[0])
 
-            # Find config entry for this device
-            config_entries = self.hass.config_entries.async_entries(DOMAIN)
-            for entry in config_entries:
-                entry_device_id = entry.data.get("device_id") or entry.data.get(CONF_DEVICE_ID)
-                if entry_device_id == device_id:
-                    old_ip = entry.data.get("ip_address") or entry.data.get(CONF_IP_ADDRESS) or entry.data.get("host")
+            # Store the new address on the device's entry and reload it
+            from .helpers.entries import async_update_device_ip
 
-                    if old_ip and old_ip != new_ip:
-                        _LOGGER.info(f"Device {device_id} IP changed: {old_ip} → {new_ip}")
-
-                        # Update config entry data
-                        new_data = dict(entry.data)
-                        new_data["ip_address"] = new_ip
-                        if "host" in new_data:
-                            new_data["host"] = new_ip
-                        if CONF_IP_ADDRESS in new_data:
-                            new_data[CONF_IP_ADDRESS] = new_ip
-                        if CONF_HOST in new_data:
-                            new_data[CONF_HOST] = new_ip
-
-                        self.hass.config_entries.async_update_entry(entry, data=new_data)
-
-                        # Reload the integration to use new IP
-                        await self.hass.config_entries.async_reload(entry.entry_id)
-
-                        _LOGGER.info(f"Updated and reloaded config entry for device {device_id}")
-                    elif not old_ip:
-                        _LOGGER.info(f"Device {device_id[:8]} has no IP stored — setting discovered IP {new_ip}")
-
-                        # Update config entry with discovered IP
-                        new_data = dict(entry.data)
-                        new_data["ip_address"] = new_ip
-                        new_data[CONF_IP_ADDRESS] = new_ip
-                        if "host" in new_data:
-                            new_data["host"] = new_ip
-
-                        self.hass.config_entries.async_update_entry(entry, data=new_data)
-                        await self.hass.config_entries.async_reload(entry.entry_id)
-
-                        _LOGGER.info(
-                            f"Auto-configured local IP {new_ip} for device {device_id[:8]} — switching to local control"
-                        )
-                    break
+            async_update_device_ip(self.hass, device_id, new_ip)
 
             # Also update discovered devices cache
             if device_id in self.discovered_devices:
