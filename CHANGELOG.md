@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Zahlen-Entitäten zeigen ganze Zahlen ohne „.0“** (Issue #6): Timer, Kochzonenstufen und andere Zahlen-Entitäten mit ganzzahliger Schrittweite meldeten ihren Wert immer als Kommazahl, deshalb zeigte die Geräteansicht z. B. „30.0“ statt „30“. Ganzzahlige Werte bleiben jetzt ganze Zahlen.
 - **Pause bei Tuya-Rate-Limit griff nie**: Die Rate-Limit-Meldung der Tuya-Cloud wurde unterwegs in einen allgemeinen API-Fehler umgewandelt, deshalb kam die Pause (`retry_after`) nie beim Coordinator an, und er fragte weiter alle 30 s. Jetzt pausiert er so lange, wie die Cloud meldet, ohne Angabe 5 Minuten.
 
 - **SmartLife-Reauth bei Geräteeinträgen lief ins Leere**: Lief ein SmartLife-Token ab, startete die Neuanmeldung am Geräteeintrag und speicherte die frischen Tokens dort. Beim Setup liest ein Gerät die Tokens aber nur aus dem Konto-Eintrag, also blieb der abgelaufene Token aktiv und die Anmeldung kam immer wieder. Die Tokens landen jetzt im Konto-Eintrag, Konto und alle zugehörigen Geräte werden neu geladen, und der User Code ist aus dem Konto vorausgefüllt. Die vom Cloud-Konto gemeldete IP (meist die öffentliche WAN-Adresse) überschreibt die LAN-IP nicht mehr.
