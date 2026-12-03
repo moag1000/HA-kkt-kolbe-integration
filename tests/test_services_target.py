@@ -136,7 +136,7 @@ async def test_set_cooking_timer_with_target(hass: HomeAssistant, devices) -> No
     await _call(hass, "set_cooking_timer", {"timer_minutes": 15}, target={"entity_id": timer})
 
     assert DEVICES[HOOD_ID].writes == [(13, 15)]
-    assert hass.states.get(timer).state == "15.0"
+    assert hass.states.get(timer).state == "15"
 
 
 async def test_set_cooking_timer_rejects_wrong_kind(hass: HomeAssistant, devices) -> None:
@@ -167,8 +167,8 @@ async def test_set_zone_power_with_target_keeps_other_pending_zone(hass: HomeAss
     assert _zone_levels(writes[0][1]) == [7, 0, 0, 0, 0]
     assert _zone_levels(writes[1][1]) == [7, 4, 0, 0, 0]
     # Both zone entities show their new value before the device confirms
-    assert hass.states.get(zone1).state == "7.0"
-    assert hass.states.get(zone2).state == "4.0"
+    assert hass.states.get(zone1).state == "7"
+    assert hass.states.get(zone2).state == "4"
 
 
 async def test_set_zone_power_refuses_unknown_zone_state(hass: HomeAssistant, devices) -> None:

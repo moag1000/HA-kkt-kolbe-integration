@@ -28,6 +28,24 @@ PARALLEL_UPDATES = 0
 _LOGGER = logging.getLogger(__name__)
 
 
+def _as_number(value: Any, step: float | None) -> float | None:
+    """Convert a DP value for a number entity.
+
+    With a whole-number step, integral values stay ``int``. Casting them to
+    ``float`` made HA show ``30.0`` instead of ``30`` in the device view
+    (Issue #6). Values that are not numeric become ``None``.
+    """
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except TypeError, ValueError:
+        return None
+    if float(step or 1).is_integer() and number.is_integer():
+        return int(number)
+    return number
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: KKTKolbeConfigEntry,
@@ -118,7 +136,7 @@ class KKTKolbeNumber(KKTBaseEntity, NumberEntity):
     def _update_cached_state(self) -> None:
         """Update the cached state from coordinator data."""
         value = self._get_data_point_value()
-        self._cached_value = float(value) if value is not None else None
+        self._cached_value = _as_number(value, self._attr_native_step)
 
     @property
     def native_value(self) -> float | None:
@@ -182,7 +200,7 @@ class KKTKolbeZoneNumber(KKTZoneBaseEntity, NumberEntity):
         if self._zone is not None and self._dp in BITFIELD_CONFIG and BITFIELD_CONFIG[self._dp]["type"] == "value":
             # Use bitfield utilities for Base64-encoded RAW data
             value = get_zone_value_from_coordinator(self.coordinator, self._dp, self._zone)
-            self._cached_value = float(value) if value is not None else None
+            self._cached_value = _as_number(value, self._attr_native_step)
             return
 
         # Fallback to legacy integer bitfield handling (raw, not bit-decoded)
@@ -197,9 +215,9 @@ class KKTKolbeZoneNumber(KKTZoneBaseEntity, NumberEntity):
             zone_offset = (self._zone - 1) * 8
             zone_mask = 0xFF << zone_offset
             zone_value = (raw_value & zone_mask) >> zone_offset
-            self._cached_value = float(zone_value)
+            self._cached_value = _as_number(zone_value, self._attr_native_step)
         else:
-            self._cached_value = float(raw_value) if raw_value is not None else None
+            self._cached_value = _as_number(raw_value, self._attr_native_step)
 
     @property
     def native_value(self) -> float | None:

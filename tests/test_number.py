@@ -463,3 +463,42 @@ async def test_zone_number_bitfield_propagates_and_rolls_back_on_failure(
     # value must not remain stuck at the (never-applied) target.
     assert number._optimistic_value is None
     assert number.native_value != 6.0
+
+
+@pytest.mark.parametrize(
+    ("raw", "step", "expected"),
+    [
+        (30, 1, 30),
+        (30.0, 1, 30),
+        ("30", 1, 30),
+        (0.0, 1, 0),
+        (2.5, 0.5, 2.5),
+        (3.0, 0.5, 3.0),
+        (None, 1, None),
+        (True, 1, None),
+        ("abc", 1, None),
+    ],
+)
+def test_as_number_keeps_whole_numbers_int(raw: object, step: float, expected: object) -> None:
+    """Whole-number DPs stay int so HA shows 30, not 30.0 (Issue #6)."""
+    from custom_components.kkt_kolbe.number import _as_number
+
+    result = _as_number(raw, step)
+    assert result == expected
+    assert type(result) is type(expected)
+
+
+@pytest.mark.asyncio
+async def test_number_state_has_no_decimal(
+    hass: HomeAssistant,
+    mock_config_entry,
+    mock_runtime_data,
+) -> None:
+    """The state string of a whole-number DP has no trailing .0 (Issue #6)."""
+    from custom_components.kkt_kolbe.number import KKTKolbeNumber
+
+    config = {"dp": 13, "name": "Timer", "min": 0, "max": 60}
+    number = KKTKolbeNumber(mock_runtime_data.coordinator, mock_config_entry, config)
+
+    assert number.state == 30
+    assert str(number.state) == "30"
