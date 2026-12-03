@@ -13,18 +13,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING
+from functools import partial
 from typing import Any
 
 from homeassistant.components.scene import Scene
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .base_entity import KKTBaseEntity
+from .device_context import DeviceContext
+from .device_context import async_setup_device_entities
 from .device_types import KNOWN_DEVICES
-
-if TYPE_CHECKING:
-    from .data import KKTKolbeConfigEntry
 
 PARALLEL_UPDATES = 0
 POWER_ON_DELAY = 0.5  # seconds to wait after powering on before sending commands
@@ -152,7 +152,16 @@ def _get_light_dp(device_key: str) -> int:
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KKTKolbeConfigEntry,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the scene entities of each device of the entry."""
+    await async_setup_device_entities(entry, async_add_entities, partial(_async_setup_device, hass))
+
+
+async def _async_setup_device(
+    hass: HomeAssistant,
+    entry: DeviceContext,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up KKT Kolbe scene entities."""

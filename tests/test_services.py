@@ -1,4 +1,5 @@
 """Test the KKT Kolbe services."""
+
 from __future__ import annotations
 
 from unittest.mock import AsyncMock
@@ -19,12 +20,14 @@ from custom_components.kkt_kolbe.services import async_setup_services
 from custom_components.kkt_kolbe.services import async_unload_services
 
 
-def _add_loaded_entry(hass: HomeAssistant, coordinator, entry_id: str = "entry_1") -> MockConfigEntry:
+def _add_loaded_entry(
+    hass: HomeAssistant, coordinator, entry_id: str = "entry_1", device_id: str = "test_device_123"
+) -> MockConfigEntry:
     """Register a loaded device entry whose runtime_data carries the coordinator."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         entry_id=entry_id,
-        data={"device_id": "test_device_123"},
+        data={"device_id": device_id},
         state=ConfigEntryState.LOADED,
     )
     entry.add_to_hass(hass)
@@ -287,7 +290,7 @@ async def test_reconnect_by_registry_device_id(hass: HomeAssistant, mock_coordin
 
     other = MagicMock()
     other.async_reconnect = AsyncMock(return_value={"success": True, "state": "online"})
-    _add_loaded_entry(hass, other, entry_id="entry_2")
+    _add_loaded_entry(hass, other, entry_id="entry_2", device_id="other_device_456")
 
     device = dr.async_get(hass).async_get_or_create(
         config_entry_id=entry.entry_id, identifiers={(DOMAIN, "test_device_123")}

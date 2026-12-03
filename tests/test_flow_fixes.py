@@ -8,6 +8,7 @@ from unittest.mock import MagicMock
 from unittest.mock import patch
 
 import pytest
+from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import CONF_ACCESS_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -73,41 +74,42 @@ async def test_local_key_reauth_writes_access_token(hass: HomeAssistant, no_setu
     assert entry.data[CONF_ACCESS_TOKEN] == NEW_KEY
 
 
-async def test_smartlife_child_reauth_stores_tokens_on_account(
+async def test_smartlife_account_reauth_refreshes_its_devices(
     hass: HomeAssistant, no_setup: None, sharing_client: MagicMock
 ) -> None:
-    """A device entry reads its tokens from the account entry, so they go there."""
+    """The new login goes to the account; its devices get key and id from the cloud."""
     account = MockConfigEntry(
         domain=DOMAIN,
         unique_id="smartlife_account_user_123456",
-        version=2,
+        version=3,
         data={
             "entry_type": "account",
             "smartlife_user_code": "EU12345678",
             "smartlife_app_schema": "haauthorize",
             "smartlife_token_info": {"access_token": "expired", "user_code": "EU12345678"},
         },
+        subentries_data=[
+            ConfigSubentryData(
+                data={
+                    "setup_mode": "smartlife",
+                    "device_id": DEVICE_ID,
+                    "product_id": "ypaixllljc2dcpae",
+                    "ip_address": "192.168.1.100",
+                    "local_key": OLD_KEY,
+                    CONF_ACCESS_TOKEN: OLD_KEY,
+                    "legacy_entry_id": "old_child_entry",
+                    "options": {},
+                },
+                subentry_type="device",
+                title="HERMES & STYLE",
+                unique_id=DEVICE_ID,
+            )
+        ],
     )
     account.add_to_hass(hass)
-    child = MockConfigEntry(
-        domain=DOMAIN,
-        unique_id=DEVICE_ID,
-        version=2,
-        data={
-            "entry_type": "device",
-            "setup_mode": "smartlife",
-            "parent_entry_id": account.entry_id,
-            "device_id": DEVICE_ID,
-            "ip_address": "192.168.1.100",
-            "local_key": OLD_KEY,
-            CONF_ACCESS_TOKEN: OLD_KEY,
-        },
-    )
-    child.add_to_hass(hass)
 
-    result = await child.start_reauth_flow(hass)
+    result = await account.start_reauth_flow(hass)
     assert result["step_id"] == "smartlife_reauth"
-    # The user code lives on the account entry and is pre-filled from there
     schema_keys = {str(key): key for key in result["data_schema"].schema}
     assert schema_keys["user_code"].default() == "EU12345678"
 
@@ -119,11 +121,13 @@ async def test_smartlife_child_reauth_stores_tokens_on_account(
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
     assert account.data["smartlife_token_info"] == NEW_TOKENS
-    assert "smartlife_token_info" not in child.data
-    assert child.data["local_key"] == NEW_KEY
-    assert child.data[CONF_ACCESS_TOKEN] == NEW_KEY
+    device = next(iter(account.subentries.values()))
+    assert "smartlife_token_info" not in device.data
+    assert device.data["local_key"] == NEW_KEY
+    assert device.data[CONF_ACCESS_TOKEN] == NEW_KEY
     # The cloud reports the WAN address; the LAN address must stay
-    assert child.data["ip_address"] == "192.168.1.100"
+    assert device.data["ip_address"] == "192.168.1.100"
+    assert device.data["legacy_entry_id"] == "old_child_entry"
 
 
 async def test_reconfigure_api_empty_secret_keeps_stored(hass: HomeAssistant, no_setup: None) -> None:

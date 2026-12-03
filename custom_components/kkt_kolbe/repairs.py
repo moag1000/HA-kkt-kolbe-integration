@@ -13,6 +13,8 @@ from homeassistant.helpers import issue_registry as ir
 
 from .const import CONF_API_ENDPOINT
 from .const import DOMAIN
+from .device_context import DeviceContext
+from .device_context import find_device_context_by_key
 from .helpers.local_key import entry_data_with_local_key
 
 # Home Assistant doesn't have CONF_LOCAL_KEY in const, so we define it here
@@ -57,6 +59,16 @@ class KKTRepairFlow(RepairsFlow):
         """Issue data as strings (HA types it as optional scalar values)."""
         return {key: str(value) for key, value in (self.data or {}).items() if value is not None}
 
+    @property
+    def device(self) -> DeviceContext | None:
+        """The device the issue is about (a standalone entry or an account subentry)."""
+        key = self.issue_data.get("entry_id", "")
+        return find_device_context_by_key(self.hass, key) if key else None
+
+    async def async_reload_device(self, device: DeviceContext) -> None:
+        """Reload the config entry that holds the device."""
+        await self.hass.config_entries.async_reload(device.config_entry.entry_id)
+
     async def async_mark_resolved(self) -> None:
         """Delete the issue from the registry."""
         ir.async_delete_issue(self.hass, DOMAIN, self.issue_id)
@@ -73,12 +85,9 @@ class TuyaAPIAuthRepairFlow(KKTRepairFlow):
         """Confirm the user wants to fix this issue."""
         if user_input is not None:
             # Trigger reauth flow for the config entry
-            entry_id = self.issue_data.get("entry_id", "")
-            if entry_id:
-                entry = self.hass.config_entries.async_get_entry(entry_id)
-                if entry:
-                    _LOGGER.info(f"Triggering reauth flow for entry {self.issue_data.get('entry_id')}")
-                    entry.async_start_reauth(self.hass)
+            if (device := self.device) is not None:
+                _LOGGER.info("Triggering reauth flow for %s", device.title)
+                device.async_start_reauth(self.hass)
 
             # Mark issue as resolved
             await self.async_mark_resolved()
@@ -117,16 +126,9 @@ class TuyaAPIRegionRepairFlow(KKTRepairFlow):
             new_endpoint = self.ENDPOINTS.get(region)
 
             if new_endpoint and self.issue_data.get("entry_id", ""):
-                entry = self.hass.config_entries.async_get_entry(self.issue_data.get("entry_id", ""))
-                if entry:
-                    # Update config entry with new endpoint
-                    new_data = dict(entry.data)
-                    new_data[CONF_API_ENDPOINT] = new_endpoint
-
-                    self.hass.config_entries.async_update_entry(entry, data=new_data)
-
-                    # Reload the integration
-                    await self.hass.config_entries.async_reload(self.issue_data.get("entry_id", ""))
+                if (entry := self.device) is not None:
+                    entry.async_update_data(self.hass, {**entry.data, CONF_API_ENDPOINT: new_endpoint})
+                    await self.async_reload_device(entry)
 
                     _LOGGER.info(f"Updated Tuya API endpoint to {region}: {new_endpoint}")
 
@@ -168,22 +170,14 @@ class LocalKeyExpiredRepairFlow(KKTRepairFlow):
             if len(new_local_key) != 16:
                 errors[CONF_LOCAL_KEY] = "invalid_local_key"
             else:
-                if self.issue_data.get("entry_id", ""):
-                    entry = self.hass.config_entries.async_get_entry(self.issue_data.get("entry_id", ""))
-                    if entry:
-                        # Update config entry with new local key
-                        self.hass.config_entries.async_update_entry(
-                            entry, data=entry_data_with_local_key(entry.data, new_local_key)
-                        )
+                if (entry := self.device) is not None:
+                    entry.async_update_data(self.hass, entry_data_with_local_key(entry.data, new_local_key))
+                    await self.async_reload_device(entry)
+                    _LOGGER.info("Updated local key for %s", entry.title)
 
-                        # Reload the integration
-                        await self.hass.config_entries.async_reload(self.issue_data.get("entry_id", ""))
-
-                        _LOGGER.info(f"Updated local key for entry {self.issue_data.get('entry_id')}")
-
-                        # Mark issue as resolved
-                        await self.async_mark_resolved()
-                        return self.async_create_entry(data={})
+                    # Mark issue as resolved
+                    await self.async_mark_resolved()
+                    return self.async_create_entry(data={})
 
         return self.async_show_form(
             step_id="update_local_key",
@@ -236,49 +230,44 @@ class DeviceIdChangedRepairFlow(KKTRepairFlow):
                 errors[CONF_LOCAL_KEY] = "invalid_local_key"
 
             if not errors:
-                if self.issue_data.get("entry_id", ""):
-                    entry = self.hass.config_entries.async_get_entry(self.issue_data.get("entry_id", ""))
-                    if entry:
-                        # Try to fetch local_key from SmartLife if requested
-                        if fetch_from_cloud:
-                            new_local_key = await self._fetch_local_key_from_cloud(new_device_id)
-                            if not new_local_key:
-                                errors["base"] = "cloud_fetch_failed"
+                if (entry := self.device) is not None:
+                    # Try to fetch local_key from SmartLife if requested
+                    if fetch_from_cloud:
+                        new_local_key = await self._fetch_local_key_from_cloud(entry, new_device_id)
+                        if not new_local_key:
+                            errors["base"] = "cloud_fetch_failed"
 
-                        if not errors:
-                            # Get old device_id for device registry cleanup
-                            old_device_id = entry.data.get("device_id")
+                    if not errors:
+                        # Get old device_id for device registry cleanup
+                        old_device_id = entry.data.get("device_id")
 
-                            # Update config entry
-                            new_data = entry_data_with_local_key(entry.data, new_local_key)
-                            new_data["device_id"] = new_device_id
-                            new_data["ip_address"] = new_ip
+                        # Update config entry
+                        new_data = entry_data_with_local_key(entry.data, new_local_key)
+                        new_data["device_id"] = new_device_id
+                        new_data["ip_address"] = new_ip
 
-                            self.hass.config_entries.async_update_entry(entry, data=new_data)
+                        entry.async_update_data(self.hass, new_data)
 
-                            # Remove old device from device registry before reload
-                            # This prevents duplicate devices
-                            if old_device_id and old_device_id != new_device_id:
-                                from homeassistant.helpers import device_registry as dr
+                        # Remove old device from device registry before reload
+                        # This prevents duplicate devices
+                        if old_device_id and old_device_id != new_device_id:
+                            from homeassistant.helpers import device_registry as dr
 
-                                dev_reg = dr.async_get(self.hass)
-                                old_device = dev_reg.async_get_device_by_identifier(
-                                    (DOMAIN, old_device_id), config_entry_id=entry.entry_id
-                                )
-                                if old_device:
-                                    _LOGGER.info(f"Removing old device registry entry for {old_device_id}")
-                                    dev_reg.async_remove_device(old_device.id)
-
-                            # Reload the integration
-                            await self.hass.config_entries.async_reload(self.issue_data.get("entry_id", ""))
-
-                            _LOGGER.info(
-                                f"Updated device_id to {new_device_id}, IP to {new_ip} for entry {self.issue_data.get('entry_id')}"
+                            dev_reg = dr.async_get(self.hass)
+                            old_device = dev_reg.async_get_device_by_identifier(
+                                (DOMAIN, old_device_id), config_entry_id=entry.config_entry.entry_id
                             )
+                            if old_device:
+                                _LOGGER.info(f"Removing old device registry entry for {old_device_id}")
+                                dev_reg.async_remove_device(old_device.id)
 
-                            # Mark issue as resolved
-                            await self.async_mark_resolved()
-                            return self.async_create_entry(data={})
+                        # Reload the integration
+                        await self.async_reload_device(entry)
+                        _LOGGER.info("Updated device_id to %s, IP to %s for %s", new_device_id, new_ip, entry.title)
+
+                        # Mark issue as resolved
+                        await self.async_mark_resolved()
+                        return self.async_create_entry(data={})
 
         # Pre-fill with detected values if available
         suggested_device_id = self.issue_data.get("new_device_id") or self.issue_data.get("old_device_id", "")
@@ -304,27 +293,14 @@ class DeviceIdChangedRepairFlow(KKTRepairFlow):
             },
         )
 
-    async def _fetch_local_key_from_cloud(self, device_id: str) -> str | None:
+    async def _fetch_local_key_from_cloud(self, entry: DeviceContext, device_id: str) -> str | None:
         """Try to fetch local_key from SmartLife cloud."""
         try:
-            # Find parent account entry
-            if not self.issue_data.get("entry_id", ""):
-                _LOGGER.warning("No entry_id available for cloud fetch")
-                return None
-
-            entry = self.hass.config_entries.async_get_entry(self.issue_data.get("entry_id", ""))
-            if not entry:
-                _LOGGER.warning(f"Config entry {self.issue_data.get('entry_id')} not found")
-                return None
-
-            parent_entry_id = entry.data.get("parent_entry_id")
-            if not parent_entry_id:
-                _LOGGER.warning(f"No parent_entry_id in config entry {self.issue_data.get('entry_id')}")
-                return None
-
-            parent_entry = self.hass.config_entries.async_get_entry(parent_entry_id)
-            if not parent_entry:
-                _LOGGER.warning(f"Parent config entry {parent_entry_id} not found")
+            # The SmartLife account holding the device; a device not migrated
+            # to a subentry (account deleted) has none
+            parent_entry = entry.config_entry if entry.is_subentry else None
+            if parent_entry is None:
+                _LOGGER.warning("%s does not belong to a SmartLife account, no cloud fetch", entry.title)
                 return None
 
             # Get SmartLife client from coordinator

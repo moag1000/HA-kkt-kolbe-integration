@@ -39,16 +39,18 @@ class KKTKolbeRuntimeData:
 
 @dataclass
 class KKTKolbeAccountRuntimeData:
-    """Runtime data for SmartLife account entries (Parent Entry).
+    """Runtime data for SmartLife account entries.
 
-    Account entries manage token information and don't have devices directly.
-    They serve as parent entries for device entries.
+    The account's devices are subentries; each one that is set up has its
+    runtime data in ``devices`` (keyed by subentry id), see DeviceContext.
     """
 
     token_info: dict[str, Any]
     user_code: str
     app_schema: str  # "smartlife" or "tuyaSmart"
-    child_entry_ids: list[str]  # IDs of device entries linked to this account
+    smartlife_client: Any | None = None  # TuyaSharingClient shared by all devices
+    devices: dict[str, KKTKolbeRuntimeData] = field(default_factory=dict)
+    platforms: list[str] = field(default_factory=list)  # forwarded platforms (union of all devices)
 
 
 type KKTKolbeConfigEntry = ConfigEntry[KKTKolbeRuntimeData]

@@ -10,7 +10,6 @@ import probatio as vol
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_IP_ADDRESS
-from homeassistant.core import callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import selector
 
@@ -21,6 +20,9 @@ from ..const import DEFAULT_API_ENDPOINT
 from ..const import DOMAIN
 from ..const import ENTRY_TYPE_ACCOUNT
 from ..const import SETUP_MODE_SMARTLIFE
+from ..device_context import DeviceContext
+from ..device_context import device_contexts
+from ..device_context import is_account_entry
 from ..helpers.device_detection import friendly_type_for
 from ..helpers.local_key import entry_data_with_local_key
 from ..helpers.local_key import entry_local_key
@@ -126,16 +128,12 @@ class ManageEntrySteps(SmartLifeSteps):
                 self._smartlife_reauth_mode = True
                 return await self.async_step_smartlife_scan()
 
-        # Pre-fill the user code; device entries keep it on their account entry
+        # Pre-fill the user code
         existing_user_code = ""
         if self._reauth_entry:
-            source_entry = self._smartlife_account_entry(self._reauth_entry) or self._reauth_entry
-            token_info = source_entry.data.get(CONF_SMARTLIFE_TOKEN_INFO) or {}
-            existing_user_code = (
-                token_info.get("user_code")
-                or source_entry.data.get(CONF_SMARTLIFE_USER_CODE)
-                or self._reauth_entry.data.get(CONF_SMARTLIFE_USER_CODE)
-                or ""
+            token_info = self._reauth_entry.data.get(CONF_SMARTLIFE_TOKEN_INFO) or {}
+            existing_user_code = token_info.get("user_code") or self._reauth_entry.data.get(
+                CONF_SMARTLIFE_USER_CODE, ""
             )
 
         return self.async_show_form(
@@ -151,30 +149,36 @@ class ManageEntrySteps(SmartLifeSteps):
     async def async_step_smartlife_reauth_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Store the fresh SmartLife login.
 
-        Tokens go to the account entry (setup only reads them there), local
-        key and device id of a device entry are refreshed from the cloud.
+        The tokens go to the account entry; local key, device id and LAN
+        address of each of its devices are refreshed from the cloud. A
+        standalone SmartLife device entry (its account was deleted) keeps the
+        tokens itself.
         """
         if not self._smartlife_client or not self._reauth_entry:
             return self.async_abort(reason="reauth_failed")
 
         token_info = self._smartlife_client.get_token_info_for_storage()
         reauth_entry = self._reauth_entry
-        account_entry = self._smartlife_account_entry(reauth_entry)
-        is_account = reauth_entry.data.get("entry_type") == ENTRY_TYPE_ACCOUNT
+        try:
+            cloud_devices: list[Any] | None = await self._smartlife_client.async_get_devices()
+        except Exception as err:  # the new token is stored anyway
+            _LOGGER.warning("SmartLife reauth: token stored, device refresh failed: %s", err)
+            cloud_devices = None
 
-        if account_entry is not None and account_entry.entry_id != reauth_entry.entry_id:
-            self.hass.config_entries.async_update_entry(
-                account_entry, data={**account_entry.data, CONF_SMARTLIFE_TOKEN_INFO: token_info}
+        if is_account_entry(reauth_entry):
+            for device in device_contexts(reauth_entry):
+                device_data = self._refreshed_device_data(device, dict(device.data), cloud_devices)
+                if device_data != dict(device.data):
+                    device.async_update_data(self.hass, device_data)
+            return self.async_update_reload_and_abort(
+                reauth_entry,
+                data={**reauth_entry.data, CONF_SMARTLIFE_TOKEN_INFO: token_info},
+                reason="reauth_successful",
             )
-            entry_data = dict(reauth_entry.data)
-        else:
-            entry_data = {**reauth_entry.data, CONF_SMARTLIFE_TOKEN_INFO: token_info}
 
-        if not is_account:
-            entry_data = await self._async_refresh_smartlife_device(reauth_entry, entry_data)
-
-        self._schedule_reload_of_account_family(account_entry, exclude=reauth_entry.entry_id)
-
+        entry_data = self._refreshed_device_data(
+            DeviceContext(reauth_entry), {**reauth_entry.data, CONF_SMARTLIFE_TOKEN_INFO: token_info}, cloud_devices
+        )
         old_device_id = reauth_entry.data.get("device_id")
         new_device_id = entry_data.get("device_id")
         if new_device_id and new_device_id != old_device_id and reauth_entry.unique_id == old_device_id:
@@ -184,15 +188,12 @@ class ManageEntrySteps(SmartLifeSteps):
             )
         return self.async_update_reload_and_abort(reauth_entry, data=entry_data, reason="reauth_successful")
 
-    async def _async_refresh_smartlife_device(self, entry: ConfigEntry, entry_data: dict[str, Any]) -> dict[str, Any]:
-        """Update local key, device id and LAN address of a device from the cloud."""
-        assert self._smartlife_client is not None
-        try:
-            devices = await self._smartlife_client.async_get_devices()
-        except Exception as err:  # the new token is stored anyway
-            _LOGGER.warning("SmartLife reauth: token stored, device refresh failed: %s", err)
+    def _refreshed_device_data(
+        self, entry: DeviceContext, entry_data: dict[str, Any], devices: list[Any] | None
+    ) -> dict[str, Any]:
+        """Update local key, device id and LAN address of a device from the cloud list."""
+        if devices is None:
             return entry_data
-
         old_device_id = entry.data.get("device_id")
         old_product_id = entry.data.get("product_id")
         # Match by device_id first. product_id only identifies the model, so it
@@ -223,24 +224,6 @@ class ManageEntrySteps(SmartLifeSteps):
         if is_private_ip(getattr(matched, "ip", None)):
             entry_data[CONF_IP_ADDRESS] = matched.ip
         return entry_data
-
-    def _smartlife_account_entry(self, entry: ConfigEntry) -> ConfigEntry | None:
-        """Return the SmartLife account entry that holds the tokens for an entry."""
-        if entry.data.get("entry_type") == ENTRY_TYPE_ACCOUNT:
-            return entry
-        parent_entry_id = entry.data.get("parent_entry_id")
-        return self.hass.config_entries.async_get_entry(parent_entry_id) if parent_entry_id else None
-
-    @callback
-    def _schedule_reload_of_account_family(self, account_entry: ConfigEntry | None, exclude: str) -> None:
-        """Reload the account entry and its device entries so all use the new tokens."""
-        if account_entry is None:
-            return
-        for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if entry.entry_id == exclude:
-                continue  # reloaded by async_update_reload_and_abort
-            if entry.entry_id == account_entry.entry_id or entry.data.get("parent_entry_id") == account_entry.entry_id:
-                self.hass.config_entries.async_schedule_reload(entry.entry_id)
 
     # ------------------------------------------------------------------
     # Reconfiguration

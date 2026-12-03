@@ -24,9 +24,11 @@ from __future__ import annotations
 
 import logging
 import time
+from functools import partial
 from typing import Any
 
 from homeassistant.components.event import EventEntity
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.core import callback
@@ -36,7 +38,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .bitfield_utils import extract_zone_bit_from_bitfield
 from .const import DOMAIN
-from .data import KKTKolbeConfigEntry
+from .device_context import DeviceContext
+from .device_context import async_setup_device_entities
 from .device_types import KNOWN_DEVICES
 from .hybrid_coordinator import KKTKolbeHybridCoordinator
 
@@ -91,7 +94,16 @@ def _filter_reminder_dps(device_type: str) -> list[int]:
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KKTKolbeConfigEntry,
+    entry: ConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the event entities of each device of the entry."""
+    await async_setup_device_entities(entry, async_add_entities, partial(_async_setup_device, hass))
+
+
+async def _async_setup_device(
+    hass: HomeAssistant,
+    entry: DeviceContext,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the device event entity."""
@@ -115,7 +127,7 @@ class KKTKolbeDeviceEvent(CoordinatorEntity, EventEntity):
     _attr_translation_key = "device_event"
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
-    def __init__(self, entry: KKTKolbeConfigEntry) -> None:
+    def __init__(self, entry: DeviceContext) -> None:
         """Initialize the event entity."""
         runtime_data = entry.runtime_data
         super().__init__(runtime_data.coordinator)

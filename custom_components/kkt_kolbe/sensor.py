@@ -6,6 +6,7 @@ import logging
 from datetime import UTC
 from datetime import datetime
 from datetime import timedelta
+from functools import partial
 from typing import TYPE_CHECKING
 from typing import Any
 
@@ -24,12 +25,13 @@ from .base_entity import KKTZoneBaseEntity
 from .bitfield_utils import BITFIELD_CONFIG
 from .bitfield_utils import get_zone_value_from_coordinator
 from .data import KKTCoordinator
+from .device_context import DeviceContext
+from .device_context import async_setup_device_entities
 from .device_types import get_device_entities
 from .event import TIMER_DP_NAMES
 from .event import _dps_by_name
 
 if TYPE_CHECKING:
-    from .data import KKTKolbeConfigEntry
     from .hybrid_coordinator import KKTKolbeHybridCoordinator
 
 # Limit parallel updates - 0 means unlimited (coordinator-based entities)
@@ -44,7 +46,16 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KKTKolbeConfigEntry,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the sensor entities of each device of the entry."""
+    await async_setup_device_entities(entry, async_add_entities, partial(_async_setup_device, hass))
+
+
+async def _async_setup_device(
+    hass: HomeAssistant,
+    entry: DeviceContext,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up KKT Kolbe sensor entities."""
@@ -115,7 +126,7 @@ class KKTKolbeSensor(KKTBaseEntity, SensorEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the sensor."""
@@ -206,7 +217,7 @@ class KKTKolbeZoneSensor(KKTZoneBaseEntity, SensorEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the zone sensor."""
@@ -280,7 +291,7 @@ class KKTKolbeCalculatedPowerSensor(KKTBaseEntity, SensorEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the calculated power sensor."""
@@ -326,7 +337,7 @@ TIMER_END_TOLERANCE = timedelta(seconds=90)
 class KKTKolbeTimerEndSensor(KKTBaseEntity, SensorEntity):
     """When a countdown DP (remaining minutes) runs out, as a timestamp."""
 
-    def __init__(self, coordinator: KKTCoordinator, entry: ConfigEntry, dp: int) -> None:
+    def __init__(self, coordinator: KKTCoordinator, entry: DeviceContext, dp: int) -> None:
         """Initialize the timer end sensor for countdown DP ``dp``."""
         super().__init__(coordinator, entry, {"dp": dp, "name": "Timer End", "translation_key": "timer_end"}, "sensor")
         self._attr_device_class = SensorDeviceClass.TIMESTAMP
@@ -361,7 +372,7 @@ class KKTKolbeTotalLevelSensor(KKTBaseEntity, SensorEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the total level sensor."""
@@ -400,7 +411,7 @@ class KKTKolbeActiveZonesSensor(KKTBaseEntity, SensorEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the active zones sensor."""
@@ -453,7 +464,7 @@ class KKTKolbeConnectionSensor(CoordinatorEntity["KKTKolbeHybridCoordinator"], S
     def __init__(
         self,
         coordinator: KKTKolbeHybridCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
     ) -> None:
         """Initialize the connection sensor."""
         from homeassistant.const import EntityCategory
@@ -589,7 +600,7 @@ class KKTKolbeSmartLifeInfoSensor(CoordinatorEntity["KKTCoordinator"], SensorEnt
     def __init__(
         self,
         coordinator: Any,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         extended_info: dict[str, Any],
     ) -> None:
         """Initialize the SmartLife info sensor."""

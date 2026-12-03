@@ -28,6 +28,7 @@ from .const import DEFAULT_MAX_BACKOFF
 from .const import DEFAULT_MAX_RECONNECT_ATTEMPTS
 from .const import DOMAIN
 from .const import MAX_ERROR_HISTORY
+from .device_context import DeviceContext
 from .pending_writes import PendingWrites
 from .tuya_device import KKTKolbeTuyaDevice
 
@@ -60,12 +61,16 @@ class KKTKolbeUpdateCoordinator(DataUpdateCoordinator):
     def __init__(
         self,
         hass: HomeAssistant,
-        entry: ConfigEntry,
+        entry: ConfigEntry | DeviceContext,
         device: KKTKolbeTuyaDevice,
     ) -> None:
-        """Initialize the coordinator."""
+        """Initialize the coordinator.
+
+        ``entry`` is the device (DeviceContext); a ConfigEntry stands for a
+        standalone device entry.
+        """
         self.device = device
-        self.entry = entry
+        self.entry = entry if isinstance(entry, DeviceContext) else DeviceContext(entry)
 
         # State tracking - start in RECONNECTING to allow initial connection attempts
         self._device_state = DeviceState.RECONNECTING
@@ -111,8 +116,8 @@ class KKTKolbeUpdateCoordinator(DataUpdateCoordinator):
         super().__init__(
             hass,
             _LOGGER,
-            config_entry=entry,
-            name=f"{DOMAIN}_{entry.entry_id}",
+            config_entry=self.entry.config_entry,
+            name=f"{DOMAIN}_{self.entry.entry_id}",
             update_interval=timedelta(seconds=30),
             # Prevent unnecessary state writes when data hasn't changed
             # Critical performance optimization for high-frequency updates

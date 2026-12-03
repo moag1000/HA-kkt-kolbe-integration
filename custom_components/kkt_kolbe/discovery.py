@@ -717,14 +717,11 @@ class KKTKolbeDiscovery(ServiceListener):
         if not new_device_id:
             return
 
-        config_entries = self.hass.config_entries.async_entries(DOMAIN)
+        from .device_context import iter_device_contexts
 
-        for entry in config_entries:
-            entry_device_id = entry.data.get("device_id")
-            entry_type = entry.data.get("entry_type")
-
-            # Skip account entries and entries without device_id
-            if entry_type == "account" or not entry_device_id:
+        for entry in list(iter_device_contexts(self.hass)):
+            entry_device_id = entry.device_id
+            if not entry_device_id:
                 continue
 
             # Skip if this IS the configured device (no change)

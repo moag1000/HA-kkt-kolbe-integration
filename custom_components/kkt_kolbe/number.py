@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from functools import partial
 from typing import Any
 
 from homeassistant.components.number import NumberEntity
@@ -17,10 +17,9 @@ from .bitfield_utils import BITFIELD_CONFIG
 from .bitfield_utils import build_zone_bitfield
 from .bitfield_utils import get_zone_value_from_coordinator
 from .data import KKTCoordinator
+from .device_context import DeviceContext
+from .device_context import async_setup_device_entities
 from .device_types import get_device_entities
-
-if TYPE_CHECKING:
-    from .data import KKTKolbeConfigEntry
 
 # Limit parallel updates - 0 means unlimited (coordinator-based entities)
 PARALLEL_UPDATES = 0
@@ -30,7 +29,16 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KKTKolbeConfigEntry,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the number entities of each device of the entry."""
+    await async_setup_device_entities(entry, async_add_entities, partial(_async_setup_device, hass))
+
+
+async def _async_setup_device(
+    hass: HomeAssistant,
+    entry: DeviceContext,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up KKT Kolbe number entities."""
@@ -67,7 +75,7 @@ class KKTKolbeNumber(KKTBaseEntity, NumberEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the number entity."""
@@ -141,7 +149,7 @@ class KKTKolbeZoneNumber(KKTZoneBaseEntity, NumberEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the zone number entity."""
