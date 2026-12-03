@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **SmartLife-Geräte sind Untereinträge ihres Kontos**: Ein SmartLife-Konto ist ein einziger Eintrag, seine Geräte stehen darunter (Config Subentries). Weitere Geräte des Kontos fügst du am Konto mit „Gerät hinzufügen“ hinzu, ohne neue Anmeldung; „Neu konfigurieren“ am Gerät ändert Adresse und Local Key, Modell und Optionen. Alle Geräte eines Kontos teilen sich eine Cloud-Verbindung und eine Geräteliste, ein Gerät, das nicht startet, nimmt die anderen nicht mit. Neu anmelden am Konto aktualisiert Local Key, Geräte-ID und Adresse aller seiner Geräte. Diagnosedaten gibt es für das ganze Konto und pro Gerät.
+- **Migration bestehender SmartLife-Einträge (Version 3)**: Beim ersten Start werden die bisherigen Geräte-Einträge eines Kontos zu Untereinträgen. Geräte, Entitäts-IDs, eigene Namen, Bereiche, Verlauf und Automationen bleiben erhalten. Ein deaktivierter Geräte-Eintrag wird zu einem deaktivierten Gerät (Untereinträge lassen sich nicht deaktivieren); vom Nutzer deaktivierte Entitäten bleiben deaktiviert. Actions mit `entry_id` akzeptieren weiter die alte Eintrags-ID. Geräte ohne Konto, manuell oder über die Tuya IoT Platform eingerichtete Geräte bleiben eigene Einträge. **Vor dem Update ein Backup machen:** Nach der Migration kann keine ältere Version mehr gestartet werden.
+
 ## [4.12.0] - 2026-12-03
 
 ### Added
@@ -16,8 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **SmartLife-Geräte sind Untereinträge ihres Kontos**: Ein SmartLife-Konto ist ein einziger Eintrag, seine Geräte stehen darunter (Config Subentries). Weitere Geräte des Kontos fügst du am Konto mit „Gerät hinzufügen“ hinzu, ohne neue Anmeldung; „Neu konfigurieren“ am Gerät ändert Adresse und Local Key, Modell und Optionen. Alle Geräte eines Kontos teilen sich eine Cloud-Verbindung und eine Geräteliste, ein Gerät, das nicht startet, nimmt die anderen nicht mit. Neu anmelden am Konto aktualisiert Local Key, Geräte-ID und Adresse aller seiner Geräte. Diagnosedaten gibt es für das ganze Konto und pro Gerät.
-- **Migration bestehender SmartLife-Einträge (Version 3)**: Beim ersten Start werden die bisherigen Geräte-Einträge eines Kontos zu Untereinträgen. Geräte, Entitäts-IDs, eigene Namen, Bereiche, Verlauf und Automationen bleiben erhalten. Ein deaktivierter Geräte-Eintrag wird zu einem deaktivierten Gerät (Untereinträge lassen sich nicht deaktivieren); vom Nutzer deaktivierte Entitäten bleiben deaktiviert. Actions mit `entry_id` akzeptieren weiter die alte Eintrags-ID. Geräte ohne Konto, manuell oder über die Tuya IoT Platform eingerichtete Geräte bleiben eigene Einträge. **Vor dem Update ein Backup machen:** Nach der Migration kann keine ältere Version mehr gestartet werden.
 - **Einrichtung neu aufgebaut**: Die Auswahl der Einrichtungsart und alle Weggabelungen sind Menüs statt Formularen mit „Zurück“-Häkchen. Netzwerksuche, Smart Discovery, das Warten auf die Bestätigung in der SmartLife-App und die Suche nach der LAN-IP zeigen eine Fortschrittsanzeige statt eines leeren Formulars. Die Schritte „Einstellungen“ und „Bestätigen“ am Ende entfallen, neue Geräte starten mit den Standardoptionen. Findet eine Suche nichts, gibt es „Erneut suchen“ oder „Manuell eingeben“.
 - **Alle Texte der Einrichtung übersetzt**: Schritte, Menüpunkte, Fortschrittstexte, Fehler, Abbruchgründe, Modell- und Regionsauswahl kommen aus den Übersetzungen (Deutsch und Englisch) statt aus englischem Text im Code. Ein Test prüft jedes Ergebnis der Flows auf fehlende Texte und Platzhalter.
 - **Optionen aufgeräumt**: Die Optionen eines Geräts sind nur noch „Erweiterte Entitäten“ und „Lüfter-Autostart verhindern“, mit Reload beim Speichern. Abfrageintervall, Debug-Logging und Zonen-Benennung wurden nie gelesen und werden bei der Migration (Version 2.2) aus bestehenden Einträgen entfernt. Verbindungsdaten ändert nur noch „Neu konfigurieren“; die Optionen schreiben nicht mehr in die Verbindungsdaten.
