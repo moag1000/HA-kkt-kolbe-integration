@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.12.0] - 2026-12-03
+
 ### Added
 
 - **Sensor „Timer endet“**: Für jeden Countdown-Datenpunkt (Haube DP 13 bzw. 105, Kochfeld DP 134) gibt es einen Zeitstempel-Sensor, wann der Timer abläuft. Das Dashboard zeigt dadurch einen live laufenden Countdown, und Automationen können direkt auf die Endzeit triggern. Läuft kein Timer, ist der Wert „unbekannt“. Der Countdown meldet nur ganze Minuten, deshalb bleibt die Endzeit stehen, solange sie auf ±90 s passt.
@@ -26,11 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Zahlen-Entitäten zeigen ganze Zahlen ohne „.0“** (Issue #6): Timer, Kochzonenstufen und andere Zahlen-Entitäten mit ganzzahliger Schrittweite meldeten ihren Wert immer als Kommazahl, deshalb zeigte die Geräteansicht z. B. „30.0“ statt „30“. Ganzzahlige Werte bleiben jetzt ganze Zahlen.
 - **Neue IP per mDNS sofort übernommen**: Meldet sich ein eingerichtetes Gerät unter einer neuen Adresse, wird der Eintrag aktualisiert und neu geladen, auch wenn er wegen der alten Adresse gerade im Setup-Retry hängt. Vorher lief die Verbindung bis zum Neustart mit der alten IP weiter (Zeroconf-Weg) bzw. wartete auf den nächsten Retry.
 - **Tuya-IoT-Zugangsdaten bleiben gespeichert**: Die bei der Einrichtung eingegebenen Zugangsdaten landeten nur im Arbeitsspeicher. Nach einem Neustart bot die Einrichtung des nächsten Geräts sie erst wieder an, wenn ein Eintrag mit Zugangsdaten geladen war. Sie werden jetzt dauerhaft gespeichert und von dort gelesen.
 - **Tuya IoT Platform ohne gemeldete IP**: Meldet die Cloud gar keine Adresse, sucht die Einrichtung jetzt ebenfalls im LAN nach dem Gerät (vorher nur bei einer WAN-Adresse).
 - **Pause bei Tuya-Rate-Limit griff nie**: Die Rate-Limit-Meldung der Tuya-Cloud wurde unterwegs in einen allgemeinen API-Fehler umgewandelt, deshalb kam die Pause (`retry_after`) nie beim Coordinator an, und er fragte weiter alle 30 s. Jetzt pausiert er so lange, wie die Cloud meldet, ohne Angabe 5 Minuten.
-
 - **SmartLife-Reauth bei Geräteeinträgen lief ins Leere**: Lief ein SmartLife-Token ab, startete die Neuanmeldung am Geräteeintrag und speicherte die frischen Tokens dort. Beim Setup liest ein Gerät die Tokens aber nur aus dem Konto-Eintrag, also blieb der abgelaufene Token aktiv und die Anmeldung kam immer wieder. Die Tokens landen jetzt im Konto-Eintrag, Konto und alle zugehörigen Geräte werden neu geladen, und der User Code ist aus dem Konto vorausgefüllt. Die vom Cloud-Konto gemeldete IP (meist die öffentliche WAN-Adresse) überschreibt die LAN-IP nicht mehr.
 - **Local Key per Reauth**: Die Neuanmeldung mit Local Key schrieb nur `local_key`, das Setup liest aber `access_token` zuerst. Nach dem Reload war wieder der alte Schlüssel aktiv. Jetzt werden beide Felder über `helpers/local_key.py` geschrieben (auch beim SmartLife-Reauth).
 - **Token erneuern (SmartLife-Konto)**: Der QR-Code wurde als Bild bei `api.qrserver.com` erzeugt, dabei ging das Login-Token an diesen Dienst. Der QR-Code wird jetzt wie bei der Einrichtung lokal mit dem QR-Code-Selektor angezeigt (jetzt unter „Neu konfigurieren“ am Konto).
