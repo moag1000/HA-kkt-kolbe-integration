@@ -14,11 +14,37 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 import custom_components.kkt_kolbe.config_flow  # noqa: F401
 from custom_components.kkt_kolbe.const import DOMAIN
 
+from .flow_translations import check_flow_result
+
 
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Enable custom integrations for all tests."""
     yield
+
+
+@pytest.fixture(autouse=True)
+def check_flow_translations():
+    """Fail a test when one of the integration's flow results lacks a translation."""
+    from homeassistant import config_entries
+    from homeassistant import data_entry_flow
+
+    original = data_entry_flow.FlowManager._async_handle_step
+
+    async def checked(self, flow, step_id, user_input):
+        result = await original(self, flow, step_id, user_input)
+        if type(flow).__module__.startswith("custom_components.kkt_kolbe"):
+            if isinstance(flow, config_entries.ConfigSubentryFlow):
+                section = ("config_subentries", flow.handler[1])
+            elif isinstance(flow, config_entries.OptionsFlow):
+                section = ("options",)
+            else:
+                section = ("config",)
+            check_flow_result(result, section)
+        return result
+
+    with patch.object(data_entry_flow.FlowManager, "_async_handle_step", checked):
+        yield
 
 
 @pytest.fixture(autouse=True)
@@ -126,7 +152,7 @@ def mock_cooktop_config_entry() -> MockConfigEntry:
 
 
 @pytest.fixture
-def mock_tuya_device() -> Generator[MagicMock, None, None]:
+def mock_tuya_device() -> Generator[MagicMock]:
     """Mock the KKTKolbeTuyaDevice class."""
     with patch(
         "custom_components.kkt_kolbe.tuya_device.KKTKolbeTuyaDevice",
@@ -154,7 +180,7 @@ def mock_tuya_device() -> Generator[MagicMock, None, None]:
 
 
 @pytest.fixture
-def mock_coordinator() -> Generator[MagicMock, None, None]:
+def mock_coordinator() -> Generator[MagicMock]:
     """Mock the KKTKolbeUpdateCoordinator class."""
     with patch(
         "custom_components.kkt_kolbe.coordinator.KKTKolbeUpdateCoordinator",
@@ -179,7 +205,7 @@ def mock_coordinator() -> Generator[MagicMock, None, None]:
 
 
 @pytest.fixture
-def mock_api_client() -> Generator[MagicMock, None, None]:
+def mock_api_client() -> Generator[MagicMock]:
     """Mock the TuyaCloudClient class."""
     with patch(
         "custom_components.kkt_kolbe.api.TuyaCloudClient",
@@ -205,7 +231,7 @@ def mock_api_client() -> Generator[MagicMock, None, None]:
 
 
 @pytest.fixture
-def mock_discovery() -> Generator[MagicMock, None, None]:
+def mock_discovery() -> Generator[MagicMock]:
     """Mock the discovery module."""
     with patch(
         "custom_components.kkt_kolbe.discovery.async_start_discovery",
@@ -219,7 +245,7 @@ def mock_discovery() -> Generator[MagicMock, None, None]:
 
 
 @pytest.fixture
-def mock_device_tracker() -> Generator[AsyncMock, None, None]:
+def mock_device_tracker() -> Generator[AsyncMock]:
     """Mock the device tracker module."""
     with patch(
         "custom_components.kkt_kolbe.device_tracker.async_start_tracker",
@@ -229,7 +255,7 @@ def mock_device_tracker() -> Generator[AsyncMock, None, None]:
 
 
 @pytest.fixture
-def mock_setup_entry() -> Generator[AsyncMock, None, None]:
+def mock_setup_entry() -> Generator[AsyncMock]:
     """Mock successful setup of the config entry."""
     with patch(
         "custom_components.kkt_kolbe.async_setup_entry",
@@ -292,11 +318,10 @@ def mock_smartlife_device_entry() -> MockConfigEntry:
 
 
 @pytest.fixture
-def mock_tuya_sharing_client() -> Generator[MagicMock, None, None]:
+def mock_tuya_sharing_client() -> Generator[MagicMock]:
     """Mock the TuyaSharingClient class for config flow tests."""
     with patch(
-        "custom_components.kkt_kolbe.config_flow.TuyaSharingClient",
-        autospec=True,
+        "custom_components.kkt_kolbe.clients.tuya_sharing_client.TuyaSharingClient",
     ) as mock_client_class:
         mock_client = MagicMock()
         mock_client.user_code = "EU12345678"
@@ -331,6 +356,7 @@ def mock_tuya_sharing_client() -> Generator[MagicMock, None, None]:
         mock_kkt_device.support_local = True
         mock_kkt_device.kkt_device_type = "hermes_style_hood"
         mock_kkt_device.kkt_product_name = "HERMES & STYLE"
+        mock_kkt_device.icon = None
 
         mock_client.async_get_devices = AsyncMock(return_value=[mock_kkt_device])
         mock_client.get_token_info_for_storage = MagicMock(
@@ -349,15 +375,16 @@ def mock_tuya_sharing_client() -> Generator[MagicMock, None, None]:
         mock_client.async_close = AsyncMock()
 
         mock_client_class.return_value = mock_client
+        mock_client_class.async_from_stored_tokens = AsyncMock(return_value=mock_client)
+        mock_client.client_class = mock_client_class
         yield mock_client
 
 
 @pytest.fixture
-def mock_tuya_sharing_client_no_kkt() -> Generator[MagicMock, None, None]:
+def mock_tuya_sharing_client_no_kkt() -> Generator[MagicMock]:
     """Mock TuyaSharingClient that returns no KKT devices."""
     with patch(
-        "custom_components.kkt_kolbe.config_flow.TuyaSharingClient",
-        autospec=True,
+        "custom_components.kkt_kolbe.clients.tuya_sharing_client.TuyaSharingClient",
     ) as mock_client_class:
         mock_client = MagicMock()
         mock_client.user_code = "EU12345678"
@@ -391,11 +418,14 @@ def mock_tuya_sharing_client_no_kkt() -> Generator[MagicMock, None, None]:
         mock_non_kkt_device.support_local = True
         mock_non_kkt_device.kkt_device_type = None
         mock_non_kkt_device.kkt_product_name = None
+        mock_non_kkt_device.icon = None
 
         mock_client.async_get_devices = AsyncMock(return_value=[mock_non_kkt_device])
         mock_client.async_close = AsyncMock()
 
         mock_client_class.return_value = mock_client
+        mock_client_class.async_from_stored_tokens = AsyncMock(return_value=mock_client)
+        mock_client.client_class = mock_client_class
         yield mock_client
 
 

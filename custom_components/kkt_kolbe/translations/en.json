@@ -3,543 +3,296 @@
     "flow_title": "{name}",
     "step": {
       "user": {
-        "title": "KKT Kolbe Integration Setup",
-        "description": "Choose your setup method for KKT Kolbe devices.\n\n**Recommended:** SmartLife (no developer account required)",
-        "data": {
-          "setup_method": "Setup Method"
-        },
-        "data_description": {
-          "setup_method": "Choose your preferred setup method"
+        "title": "Add KKT Kolbe device",
+        "description": "How do you want to add the device?\n\n**SmartLife / Tuya Smart app** is the easiest way and needs no developer account.",
+        "menu_options": {
+          "smartlife": "SmartLife / Tuya Smart app (recommended)",
+          "smart_discovery": "Network scan with Tuya IoT Platform",
+          "discovery": "Network scan only (local key needed)",
+          "manual": "Enter address and device ID",
+          "api_only": "Tuya IoT Platform (developer account)"
         }
       },
-      "smartlife_check_existing": {
-        "title": "SmartLife Account",
-        "description": "Found {account_count} existing SmartLife account(s).\n\nYou can use an existing account to add more devices without re-authenticating, or create a new account.",
+      "smartlife": {
+        "title": "SmartLife account",
+        "description": "A SmartLife account is already logged in. Add a device from it, or log in with another account.",
+        "menu_options": {
+          "smartlife_use_existing": "Add a device of the logged-in account",
+          "smartlife_user_code": "Log in with another account"
+        }
+      },
+      "smartlife_use_existing": {
+        "title": "Choose account",
         "data": {
-          "account_choice": "Select Account"
-        },
-        "data_description": {
-          "account_choice": "Choose an existing account or create a new one"
+          "account": "Account"
         }
       },
       "smartlife_user_code": {
         "title": "SmartLife User Code",
-        "description": "Enter your SmartLife/Tuya Smart App User Code.\n\n**How to find your User Code:**\n1. Open the SmartLife or Tuya Smart App\n2. Go to **Profile** (bottom right)\n3. Tap the **Settings** icon (top right)\n4. Select **Account and Security**\n5. Find your **User Code** at the bottom\n\n**Note:** Works with both SmartLife and Tuya Smart apps - the correct schema is auto-detected.",
+        "description": "Enter the User Code of your SmartLife or Tuya Smart app.\n\n**Where to find it:** open the app, tap **Me**, the **settings** icon, **Account and Security**. The User Code is at the bottom.",
         "data": {
           "user_code": "User Code"
         },
         "data_description": {
-          "user_code": "Your User Code from the SmartLife/Tuya Smart App (found in Profile > Settings > Account and Security)"
+          "user_code": "Works for SmartLife and Tuya Smart; the app is detected automatically."
         }
       },
       "smartlife_scan": {
-        "title": "Scan QR Code",
-        "description": "Scan this QR code with your SmartLife or Tuya Smart App:\n\n**Instructions:**\n1. Open the SmartLife/Tuya Smart App\n2. Tap **Profile** (bottom right)\n3. Tap the **Scan** icon (top right)\n4. Scan the QR code above\n5. **Confirm the login** in the app\n6. Click **Submit** below",
+        "title": "Scan the QR code",
+        "description": "In the SmartLife or Tuya Smart app tap **Me**, then the **scan** icon at the top, scan this code and confirm the login in the app. Then select **Submit**.\n\nThe code is valid for {timeout} seconds.",
         "data": {
-          "qr_code": ""
+          "qr_code": "QR code"
         }
       },
+      "smartlife_check_login": {
+        "title": "Waiting for the app"
+      },
       "smartlife_scan_timeout": {
-        "title": "Scan Timeout",
-        "description": "The QR code scan timed out. This can happen if:\n- The QR code was not scanned in time\n- The login was not confirmed in the app\n\nWould you like to try again?",
-        "data": {
-          "retry": "Generate new QR code",
-          "back": "Back to User Code entry"
-        },
-        "data_description": {
-          "retry": "Generate a new QR code and try scanning again",
-          "back": "Go back to enter a different User Code"
+        "title": "Login not confirmed",
+        "description": "The login was not confirmed in the app in time.",
+        "menu_options": {
+          "smartlife_scan_retry": "Show a new QR code",
+          "smartlife_user_code": "Enter a different User Code"
         }
       },
       "smartlife_scan_failed": {
-        "title": "Authentication Failed",
-        "description": "The SmartLife authentication failed. This can happen if:\n- The wrong User Code was entered\n- The QR code scan was cancelled\n- There was a network error\n\nWould you like to try again?",
-        "data": {
-          "retry": "Try again",
-          "back": "Back to User Code entry"
-        },
-        "data_description": {
-          "retry": "Generate a new QR code and try again",
-          "back": "Go back to enter a different User Code"
+        "title": "Login failed",
+        "description": "The app refused the login, or the User Code belongs to another account.",
+        "menu_options": {
+          "smartlife_scan_retry": "Show a new QR code",
+          "smartlife_user_code": "Enter a different User Code"
         }
       },
       "smartlife_select_devices": {
-        "title": "Select Device",
-        "description": "Found {kkt_device_count} KKT Kolbe device(s) in your SmartLife account.\n\n{account_info}\n\nSelect the device you want to add to Home Assistant.\n\n**Important:** Only **one device** is added per setup. To add multiple devices, run this setup again for each additional device.",
+        "title": "Choose device",
+        "description": "{kkt_device_count} KKT Kolbe device(s) of the account are not added yet. Choose one; run the setup again for further devices.",
         "data": {
-          "selected_devices": "KKT Kolbe Device",
-          "use_manual": "Use manual device ID entry instead"
-        },
-        "data_description": {
-          "selected_devices": "Select the KKT Kolbe device to add (one device per setup)",
-          "use_manual": "If your device is not listed, use manual configuration"
+          "selected_devices": "Device"
         }
       },
       "smartlife_select_device_type": {
-        "title": "Select Device Type",
-        "description": "The device **{device_name}** could not be automatically identified.\n\nPlease select the correct device type from the list below.\n\n**Tip:** If your specific model is not listed, select 'Default Hood - Generic Range Hood' for basic functionality.",
+        "title": "Choose model",
+        "description": "**{device_name}** is a KKT Kolbe device whose model is not known yet (product {product_name}, ID {product_id}, category {category}).\n\nChoose the closest model. Please also open an issue with the product ID so it can be detected.",
         "data": {
-          "device_type": "Device Type"
-        },
-        "data_description": {
-          "device_type": "Select the model that matches your KKT Kolbe device"
+          "device_type": "Model"
         }
       },
-      "smart_discovery": {
-        "title": "Smart Discovery",
-        "description": "Automatic device discovery with API enrichment.\n\nFound: {found_count} device(s), {ready_count} ready for one-click setup.\n\n{discovery_status}",
+      "smartlife_find_ip": {
+        "title": "Looking for the device"
+      },
+      "smartlife_reauth": {
+        "title": "Log in to SmartLife again",
+        "description": "The SmartLife login of **{device_name}** has expired. Enter the User Code of the app to show a new QR code.",
         "data": {
-          "selected_device": "Select Device",
-          "retry_discovery": "Retry Discovery",
-          "back_to_user": "Back to Setup Methods"
-        },
-        "data_description": {
-          "selected_device": "Select your KKT Kolbe device",
-          "retry_discovery": "Search again for devices on the network",
-          "back_to_user": "Go back to choose a different setup method"
+          "user_code": "User Code"
         }
       },
       "discovery": {
-        "title": "Device Discovery",
-        "description": "Discovery Status: {discovery_status}\n\nFound Devices: {found_devices}\n\n{fallback_info}",
+        "title": "Searching the network"
+      },
+      "discovery_none": {
+        "title": "No new device found",
+        "description": "No device that is not added yet answered on the network. Make sure it is switched on and in the same network as Home Assistant.",
+        "menu_options": {
+          "discovery_retry": "Search again",
+          "manual": "Enter address and device ID"
+        }
+      },
+      "discovery_select": {
+        "title": "Choose device",
+        "description": "{found_devices} device(s) found. You need the local key of the device in the next step.",
         "data": {
-          "selected_device": "Select Device",
-          "retry_discovery": "Retry Discovery",
-          "use_manual_config": "Use Manual Configuration"
-        },
-        "data_description": {
-          "selected_device": "Select your KKT Kolbe device from discovered devices",
-          "retry_discovery": "Search again for devices on the network",
-          "use_manual_config": "Configure device manually with IP and device ID"
+          "selected_device": "Device"
+        }
+      },
+      "smart_discovery": {
+        "title": "Searching the network"
+      },
+      "smart_discovery_none": {
+        "title": "No new device found",
+        "description": "Neither the network scan nor the Tuya IoT Platform returned a device that is not added yet.",
+        "menu_options": {
+          "smart_discovery_retry": "Search again",
+          "manual": "Enter address and device ID"
+        }
+      },
+      "smart_discovery_select": {
+        "title": "Choose device",
+        "description": "{found_count} device(s) found, {ready_count} can be added right away (✅). Devices marked 🔑 need their local key.",
+        "data": {
+          "selected_device": "Device"
         }
       },
       "manual": {
-        "title": "Manual Configuration",
-        "description": "Enter your KKT Kolbe device details manually.\n\n**Tip:** If your specific model is not listed, select 'Default Hood - Generic Range Hood' for basic range hood controls.",
+        "title": "Enter device",
+        "description": "If your model is not listed, choose the generic hood.",
         "data": {
-          "host": "IP Address",
+          "ip_address": "IP address",
           "device_id": "Device ID",
-          "device_type": "Device Type",
-          "back_to_discovery": "Back to Discovery"
+          "device_type": "Model"
         },
         "data_description": {
-          "host": "IP address of your KKT Kolbe device (e.g., 192.168.1.100)",
-          "device_id": "20-character device ID from Smart Life app",
-          "device_type": "Select your specific model, or use 'Default Hood' if unknown",
-          "back_to_discovery": "Return to automatic device discovery"
+          "ip_address": "LAN address of the device, e.g. 192.168.1.100",
+          "device_id": "20 or more characters, shown in the app under device information"
         }
       },
       "authentication": {
-        "title": "Device Authentication",
-        "description": "Enter the Local Key for your device.\n\n**Device:** {device_name}\n**Device ID:** {device_id}\n**IP Address:** {ip_address}\n\n**How to get the Local Key:**\nThe Local Key is retrieved from the Tuya IoT Platform. Follow our setup guide to configure API access.\n\n[Setup Guide]({setup_guide_url}) | [Tuya IoT Platform]({tuya_iot_url})",
+        "title": "Local key",
+        "description": "Local key of **{device_name}** ({ip_address}).",
         "data": {
-          "local_key": "Local Key",
-          "test_connection": "Test Connection",
-          "back_to_previous": "Back to Previous Step"
+          "local_key": "Local key",
+          "test_connection": "Test the connection"
         },
         "data_description": {
-          "local_key": "16-character local encryption key from Tuya IoT Platform",
-          "test_connection": "Test connection with the provided local key",
-          "back_to_previous": "Return to device selection or manual configuration"
-        }
-      },
-      "zeroconf_confirm": {
-        "title": "Device Discovered",
-        "description": "A KKT Kolbe device was automatically discovered on your network.\n\n**Device:** {device_name}\n**Device ID:** {device_id}\n**IP Address:** {ip_address}\n**Type:** {product_name}\n\nClick Submit to add this device."
-      },
-      "zeroconf_authenticate": {
-        "title": "Device Authentication Required",
-        "description": "A device was discovered but requires authentication.\n\n**Device:** {device_name}\n**Device ID:** {device_id}\n**IP Address:** {ip_address}\n\n**How to get the Local Key:**\nThe Local Key is a 16-character encryption key from the Tuya IoT Platform.\n\n[Setup Guide]({setup_guide_url}) | [Tuya IoT Platform]({tuya_iot_url})\n\n**Alternative:** Configure API credentials to automatically retrieve the Local Key.",
-        "data": {
-          "local_key": "Local Key",
-          "configure_api": "Configure API Instead"
-        },
-        "data_description": {
-          "local_key": "16-character local encryption key from Tuya IoT Platform",
-          "configure_api": "Set up Tuya Cloud API to automatically get Local Key"
-        }
-      },
-      "zeroconf_api_credentials": {
-        "title": "Tuya Cloud API Setup",
-        "description": "Enter your Tuya Cloud API credentials to automatically retrieve device information.\n\n**How to get API credentials:**\n1. Go to [Tuya IoT Platform]({tuya_iot_url})\n2. Create a Cloud Project (Smart Home type)\n3. Link your Smart Life app account\n4. Copy Access ID and Access Secret\n\n[Detailed Setup Guide]({setup_guide_url})",
-        "data": {
-          "api_client_id": "Access ID (Client ID)",
-          "api_client_secret": "Access Secret (Client Secret)",
-          "api_endpoint": "API Region"
-        },
-        "data_description": {
-          "api_client_id": "Access ID from your Tuya IoT Platform Cloud Project",
-          "api_client_secret": "Access Secret from your Tuya IoT Platform Cloud Project",
-          "api_endpoint": "Select your regional API endpoint (EU for Europe)"
-        }
-      },
-      "settings": {
-        "title": "Device Settings",
-        "description": "Configure advanced settings for {device_name}.\n\nRecommended: {recommended_interval}",
-        "data": {
-          "update_interval": "Update Interval",
-          "enable_debug_logging": "Enable Debug Logging",
-          "enable_advanced_entities": "Enable Advanced Entities",
-          "zone_naming_scheme": "Zone Naming Scheme",
-          "back_to_authentication": "Back to Authentication"
-        },
-        "data_description": {
-          "update_interval": "How often to update device status (seconds)",
-          "enable_debug_logging": "Enable detailed logging for troubleshooting",
-          "enable_advanced_entities": "Show all entities including Fan Speed, RGB Mode, Filter Status",
-          "zone_naming_scheme": "Naming convention for multi-zone devices"
-        }
-      },
-      "confirmation": {
-        "title": "Setup Complete",
-        "description": "Please confirm your configuration:\n\n**Device:** {device_name}\n**IP:** {ip_address}\n**Device ID:** {device_id}\n**Product:** {product_name}\n\n**Settings:**\nUpdate Interval: {update_interval} seconds\nDebug Logging: {debug_logging}\nAdvanced Entities: {advanced_entities}",
-        "data": {
-          "confirm": "Confirm Setup",
-          "finish_setup": "Finish Setup",
-          "back_to_settings": "Back to Settings"
-        },
-        "data_description": {
-          "finish_setup": "Complete the integration setup process"
+          "local_key": "16-character key, see the [setup guide]({setup_guide_url})",
+          "test_connection": "Turn off only if the device is unreachable right now"
         }
       },
       "api_only": {
-        "title": "Tuya Cloud API Setup",
-        "description": "Configure your device using the Tuya Cloud API.\n\n**How to get API credentials:**\n1. Go to [Tuya IoT Platform]({tuya_iot_url})\n2. Create a Cloud Project (Smart Home type)\n3. Link your Smart Life app account\n4. Copy Access ID and Access Secret\n\n[Detailed Setup Guide]({setup_guide_url})",
-        "data": {
-          "api_client_id": "Access ID (Client ID)",
-          "api_client_secret": "Access Secret (Client Secret)",
-          "api_endpoint": "API Region"
-        },
-        "data_description": {
-          "api_client_id": "Access ID from your Tuya IoT Platform Cloud Project",
-          "api_client_secret": "Access Secret from your Tuya IoT Platform Cloud Project",
-          "api_endpoint": "Select your regional API endpoint"
-        }
-      },
-      "api_device_selection": {
-        "title": "Select Your Device",
-        "description": "Choose your KKT Kolbe device from the API discovery.\n\nFound {device_count} device(s).",
-        "data": {
-          "selected_device": "Device",
-          "retry_discovery": "Retry Discovery"
-        },
-        "data_description": {
-          "selected_device": "Select your KKT Kolbe device from the discovered devices",
-          "retry_discovery": "Retry device discovery with different API settings"
-        }
-      },
-      "api_choice": {
-        "title": "API Credentials",
-        "description": "Use stored API credentials or enter new ones.\n\n**Stored credentials:** {stored_api_info}",
-        "data": {
-          "use_stored_api": "Use Stored API Credentials",
-          "manage_api": "Enter New Credentials"
-        },
-        "data_description": {
-          "use_stored_api": "Use previously saved TinyTuya API credentials",
-          "manage_api": "Enter new API credentials"
+        "title": "Tuya IoT Platform",
+        "description": "Stored credentials: {stored_api_info}",
+        "menu_options": {
+          "api_use_stored": "Use the stored credentials",
+          "api_credentials": "Enter other credentials"
         }
       },
       "api_credentials": {
-        "title": "Tuya Cloud API Credentials",
-        "description": "Enter your Tuya Cloud API credentials.\n\n**How to get API credentials:**\n1. Go to [Tuya IoT Platform]({tuya_iot_url})\n2. Create a Cloud Project (Smart Home type)\n3. Link your Smart Life app account\n4. Copy Access ID and Access Secret\n\n[Detailed Setup Guide]({setup_guide_url})",
+        "title": "Tuya IoT Platform",
+        "description": "Access ID and secret of your cloud project on the [Tuya IoT Platform]({tuya_iot_url}). See the [setup guide]({setup_guide_url}).",
         "data": {
-          "api_client_id": "Access ID (Client ID)",
-          "api_client_secret": "Access Secret (Client Secret)",
-          "api_endpoint": "API Region"
+          "api_client_id": "Access ID",
+          "api_client_secret": "Access secret",
+          "api_endpoint": "Data center"
         },
         "data_description": {
-          "api_client_id": "Access ID from your Tuya IoT Platform Cloud Project",
-          "api_client_secret": "Access Secret from your Tuya IoT Platform Cloud Project",
-          "api_endpoint": "Select your regional API endpoint"
+          "api_endpoint": "The data center of your cloud project"
         }
       },
-      "smartlife_reauth": {
-        "title": "SmartLife Token Expired",
-        "description": "The SmartLife authentication for **{device_name}** has expired.\n\nEnter your SmartLife User Code to re-authenticate.\nFind it in the SmartLife app: Me > Settings > Account and Security > User Code.",
+      "api_device_selection": {
+        "title": "Choose device",
+        "description": "{device_count} KKT Kolbe device(s) of the project are not added yet.",
         "data": {
-          "user_code": "SmartLife User Code"
-        },
-        "data_description": {
-          "user_code": "6+ character code from the SmartLife app (e.g. Cx1i1Zh)"
+          "selected_device": "Device"
         }
+      },
+      "api_find_ip": {
+        "title": "Looking for the device"
+      },
+      "zeroconf_confirm": {
+        "title": "Device found",
+        "description": "**{device_name}** ({product_name}) was found at {ip_address} and can be added right away."
       },
       "reauth_confirm": {
-        "title": "Update Credentials",
-        "description": "Update authentication credentials for {device_name}.\n\n**Local Key:** Retrieved from Tuya IoT Platform after linking your Smart Life account.\n**API Credentials:** Access ID and Secret from your Tuya Cloud Project.\n\n[Setup Guide]({setup_guide_url}) | [Tuya IoT Platform]({tuya_iot_url})",
+        "title": "Update credentials",
+        "description": "The credentials of **{device_name}** no longer work.",
         "data": {
-          "local_key": "New Local Key",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API Endpoint"
+          "local_key": "Local key",
+          "api_client_id": "Access ID",
+          "api_client_secret": "Access secret",
+          "api_endpoint": "Data center"
         },
         "data_description": {
-          "local_key": "Enter new 16-character local key if device was reset",
-          "api_client_id": "Updated Access ID from Tuya IoT Platform",
-          "api_client_secret": "Updated Access Secret from Tuya IoT Platform",
-          "api_endpoint": "Regional API endpoint for your account"
+          "local_key": "A new key is created when the device is added to the app again"
         }
       },
-      "reconfigure_menu": {
+      "reconfigure": {
         "title": "Reconfigure {device_name}",
-        "description": "Current configuration:\n- IP: {current_ip}\n- Device Type: {current_device_type}\n- API: {api_status}\n- Mode: {integration_mode}\n\nSelect what you want to change:",
-        "data": {
-          "reconfigure_option": "Configuration Option"
+        "description": "Address: {current_ip}\nModel: {current_device_type}",
+        "menu_options": {
+          "reconfigure_connection": "Address and local key",
+          "reconfigure_device_type": "Model",
+          "reconfigure_api": "Tuya IoT Platform"
         }
       },
       "reconfigure_connection": {
-        "title": "Connection Settings",
-        "description": "Update connection settings for {device_name}.\nCurrent IP: {current_ip}\n\n{local_key_hint}",
+        "title": "Address and local key",
         "data": {
-          "ip_address": "IP Address",
-          "local_key": "Local Key",
-          "test_connection": "Test Connection"
+          "ip_address": "IP address",
+          "local_key": "Local key",
+          "test_connection": "Test the connection"
         },
         "data_description": {
-          "ip_address": "Device IP address on your network",
-          "local_key": "16-character encryption key (leave empty to keep current)",
-          "test_connection": "Verify connection with device before saving"
+          "local_key": "Leave empty to keep the stored key"
         }
       },
       "reconfigure_device_type": {
-        "title": "Device Type",
-        "description": "Change the device type for {device_name}.\nCurrent type: {current_device_type}\n\nChanging the device type will reload the integration with the new entity configuration.",
+        "title": "Model",
+        "description": "The model decides which entities **{device_name}** has.",
         "data": {
-          "device_type": "Device Type"
-        },
-        "data_description": {
-          "device_type": "Select the correct model for your device"
+          "device_type": "Model"
         }
       },
       "reconfigure_api": {
-        "title": "API Settings",
-        "description": "Configure Tuya Cloud API settings for {device_name}.\nCurrent status: {api_status}\n\n{secret_hint}",
+        "title": "Tuya IoT Platform",
+        "description": "Cloud connection of **{device_name}** as a fallback for the local connection.",
         "data": {
-          "api_enabled": "Enable Tuya Cloud API",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API Region"
+          "api_enabled": "Use the Tuya IoT Platform",
+          "api_client_id": "Access ID",
+          "api_client_secret": "Access secret",
+          "api_endpoint": "Data center"
         },
         "data_description": {
-          "api_enabled": "Enable hybrid mode with cloud API fallback",
-          "api_client_id": "Access ID from Tuya IoT Platform",
-          "api_client_secret": "Access Secret (leave empty to keep current)",
-          "api_endpoint": "Regional API endpoint for your account"
-        }
-      },
-      "reconfigure_all": {
-        "title": "Full Reconfiguration",
-        "description": "Update all settings for {device_name}.\n\n{hint}",
-        "data": {
-          "ip_address": "IP Address",
-          "local_key": "Local Key",
-          "device_type": "Device Type",
-          "api_enabled": "Enable Tuya Cloud API",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API Region",
-          "test_connection": "Test Connection"
-        },
-        "data_description": {
-          "ip_address": "Device IP address",
-          "local_key": "Local key (leave empty to keep current)",
-          "device_type": "Device model",
-          "api_enabled": "Enable cloud API",
-          "api_client_id": "Tuya API Client ID",
-          "api_client_secret": "Tuya API Secret (leave empty to keep current)",
-          "api_endpoint": "API Region",
-          "test_connection": "Test connection before saving"
+          "api_client_secret": "Leave empty to keep the stored secret"
         }
       }
     },
     "progress": {
-      "smartlife_scanning": "Waiting for QR code scan..."
+      "local_scan": "Waiting for devices to announce themselves on the network (up to 15 seconds).",
+      "smart_scan": "Searching the network and the Tuya IoT Platform (about 10 seconds).",
+      "qr_login": "Waiting for the login confirmation in the app (up to 30 seconds).",
+      "find_ip": "Looking for the LAN address of {device_name} (up to 10 seconds)."
     },
     "error": {
-      "cannot_connect": "Failed to connect to device. Check IP address and network.",
-      "invalid_auth": "Invalid Local Key or authentication failed. Verify the 16-character key.",
-      "discovery_failed": "Device discovery failed. Ensure device is online.",
-      "device_not_found": "Selected device not found",
-      "invalid_ip": "Invalid IP address format (e.g., 192.168.1.100)",
-      "invalid_device_id": "Invalid device ID format (must be 20+ characters)",
-      "invalid_local_key": "Invalid local key format (must be exactly 16 characters)",
-      "connection_test_failed": "Connection test failed. Check device availability.",
-      "unknown": "Unexpected error occurred",
-      "missing_required_fields": "Please fill in all required fields",
-      "api_connection_failed": "Could not connect to Tuya Cloud API. Check internet connection.",
-      "api_auth_failed": "API authentication failed. Verify Access ID and Secret.",
-      "api_test_failed": "API connection test failed. Check credentials and region.",
-      "api_error": "API error occurred",
-      "unknown_api_error": "Unknown API error occurred",
-      "analysis_failed": "Device analysis failed",
-      "no_kkt_devices_found": "No KKT Kolbe devices found in your SmartLife account",
-      "missing_local_details": "Please provide local connection details",
-      "no_devices_found": "No devices found on network. Ensure device is powered on.",
-      "api_client_id_required": "API Client ID is required when API is enabled.",
-      "api_client_id_invalid": "Access ID must be at least 10 characters",
-      "api_client_secret_required": "API Client Secret is required when API is enabled.",
-      "api_client_secret_invalid": "Access Secret must be at least 20 characters",
-      "invalid_user_code": "Invalid User Code. Please check the User Code in your SmartLife/Tuya Smart App.",
-      "no_devices_selected": "Please select at least one device to add.",
-      "smartlife_not_authenticated": "SmartLife authentication not completed. Please start the setup again.",
-      "all_devices_configured": "All discovered devices are already configured.",
-      "no_devices_created": "No devices were created. Please check the logs for details."
+      "cannot_connect": "No connection to the device. Check address and network.",
+      "invalid_auth": "The device rejected the key, or the credentials are wrong.",
+      "unknown": "Unexpected error, see the log.",
+      "invalid_ip": "Not a valid IPv4 address.",
+      "invalid_device_id": "The device ID has at least 20 letters and digits.",
+      "invalid_local_key": "The local key has 16 characters.",
+      "invalid_user_code": "No QR code for this User Code. Check it in the app.",
+      "api_connection_failed": "No connection to the Tuya IoT Platform.",
+      "api_test_failed": "The Tuya IoT Platform rejected the credentials, or the data center is wrong.",
+      "api_client_id_required": "The access ID is required.",
+      "api_client_id_invalid": "The access ID has at least 10 characters.",
+      "api_client_secret_required": "The access secret is required.",
+      "api_client_secret_invalid": "The access secret has at least 20 characters.",
+      "no_kkt_devices_found": "The project has no KKT Kolbe device.",
+      "all_devices_configured": "All KKT Kolbe devices of the project are added already.",
+      "device_not_found": "The device is no longer in the list."
     },
     "abort": {
-      "already_configured": "Device is already configured",
-      "already_in_progress": "Configuration is already in progress for this device",
-      "no_device_id": "Could not determine device ID from discovery",
-      "no_local_key": "No local key available. Use Smart Discovery with API credentials to automatically retrieve it.",
-      "device_not_found": "The selected device was not found. It may have been removed from your SmartLife account.",
-      "no_devices_selected": "No devices were selected. Please select at least one device to add.",
-      "reauth_successful": "Re-authentication was successful",
-      "reauth_failed": "Re-authentication failed",
-      "reconfigure_successful": "Configuration updated successfully. The integration has been reloaded.",
-      "reconfigure_failed": "Reconfiguration failed. Entry not found.",
-      "smartlife_not_authenticated": "SmartLife authentication was not completed. Please start the setup again.",
-      "all_devices_configured": "All KKT Kolbe devices in your SmartLife account are already configured.",
-      "no_devices_created": "No devices were created. This may happen if all selected devices are already configured."
+      "already_configured": "This device is already added.",
+      "already_in_progress": "This device is already being set up.",
+      "no_device_id": "The announcement carried no device ID.",
+      "no_local_key": "No local key for this device. Add it with the SmartLife app or by hand.",
+      "device_not_found": "The device is no longer in the account.",
+      "device_not_supported": "Nothing was added.",
+      "cannot_connect": "No connection to the SmartLife cloud. Try again later.",
+      "no_kkt_devices_found": "The account has no KKT Kolbe device.",
+      "all_devices_configured": "All KKT Kolbe devices of the account are added already.",
+      "smartlife_not_authenticated": "The SmartLife login was not completed. Start again.",
+      "reauth_failed": "The entry no longer exists.",
+      "reauth_successful": "Logged in again. The device is reloaded.",
+      "reconfigure_successful": "Saved. The device is reloaded."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "KKT Kolbe Options",
-        "description": "Configure options for {device_name}.\n\nCurrent Update Interval: {current_interval} seconds\n\n[Documentation]({documentation_url})",
+        "title": "Options of {device_name}",
+        "description": "Address, local key and cloud access are changed with **Reconfigure**.",
         "data": {
-          "scan_interval": "Update Interval",
-          "new_local_key": "New Local Key",
-          "api_enabled": "Enable TinyTuya Cloud API",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API Endpoint Region",
-          "enable_debug_logging": "Enable Debug Logging",
-          "enable_advanced_entities": "Enable Advanced Entities",
-          "zone_naming_scheme": "Zone Naming Scheme",
-          "disable_fan_auto_start": "Disable Fan Auto-Start",
-          "test_connection": "Test Connection"
+          "enable_advanced_entities": "Advanced entities",
+          "disable_fan_auto_start": "Keep the fan off when switching on"
         },
         "data_description": {
-          "new_local_key": "Enter new local key if device was reset (16 characters)",
-          "api_enabled": "Enable TinyTuya Cloud API for hybrid mode",
-          "api_client_id": "Access ID from Tuya IoT Platform",
-          "api_client_secret": "Access Secret from Tuya IoT Platform",
-          "api_endpoint": "Select your regional API endpoint",
-          "enable_debug_logging": "Enable detailed logging for troubleshooting",
-          "enable_advanced_entities": "Show all entities (Fan Speed, RGB Mode, Filter Status)",
-          "zone_naming_scheme": "How to name multi-zone entities",
-          "disable_fan_auto_start": "When turning on the light or power, prevent the fan from starting automatically (hood devices only)",
-          "test_connection": "Test device connection after changes"
-        }
-      },
-      "smartlife_account": {
-        "title": "SmartLife Account Options",
-        "description": "Choose an action for SmartLife Account ({account_name}).",
-        "menu_options": {
-          "renew_token": "Renew Token (Re-authenticate)",
-          "account_settings": "Account Settings"
-        }
-      },
-      "renew_token": {
-        "title": "Renew SmartLife Token",
-        "description": "Scan this QR code with the **SmartLife** or **Tuya Smart** app to renew the authentication token.\n\nAfter scanning, click **Submit** to complete the renewal.",
-        "data": {
-          "qr_code": "QR code"
-        }
-      },
-      "account_settings": {
-        "title": "SmartLife Account Settings",
-        "description": "Configure settings for SmartLife Account ({account_name}).",
-        "data": {
-          "enable_debug_logging": "Enable Debug Logging"
-        },
-        "data_description": {
-          "enable_debug_logging": "Enable detailed logging for troubleshooting"
-        }
-      },
-      "smartlife_device": {
-        "title": "SmartLife Device Options",
-        "description": "Configure options for {device_name}.\n\nCurrent Update Interval: {current_interval} seconds",
-        "data": {
-          "scan_interval": "Update Interval",
-          "new_local_key": "New Local Key",
-          "enable_debug_logging": "Enable Debug Logging",
-          "enable_advanced_entities": "Enable Advanced Entities",
-          "zone_naming_scheme": "Zone Naming Scheme",
-          "disable_fan_auto_start": "Disable Fan Auto-Start",
-          "test_connection": "Test Connection"
-        },
-        "data_description": {
-          "new_local_key": "Enter new local key if device was reset (16 characters)",
-          "enable_debug_logging": "Enable detailed logging for troubleshooting",
-          "enable_advanced_entities": "Show all entities (Fan Speed, RGB Mode, Filter Status)",
-          "zone_naming_scheme": "How to name multi-zone entities",
-          "disable_fan_auto_start": "When turning on the light or power, prevent the fan from starting automatically (hood devices only)",
-          "test_connection": "Test device connection after changes",
-          "scan_interval": "How often to update device status (10-300 seconds)"
-        }
-      },
-      "device": {
-        "title": "KKT Kolbe Device Options",
-        "description": "Configure options for {device_name}.\n\nCurrent Update Interval: {current_interval} seconds\n\n[Documentation]({documentation_url})",
-        "data": {
-          "scan_interval": "Update Interval",
-          "new_local_key": "New Local Key",
-          "api_enabled": "Enable TinyTuya Cloud API",
-          "api_client_id": "API Client ID",
-          "api_client_secret": "API Client Secret",
-          "api_endpoint": "API Endpoint Region",
-          "enable_debug_logging": "Enable Debug Logging",
-          "enable_advanced_entities": "Enable Advanced Entities",
-          "zone_naming_scheme": "Zone Naming Scheme",
-          "disable_fan_auto_start": "Disable Fan Auto-Start",
-          "test_connection": "Test Connection"
-        },
-        "data_description": {
-          "new_local_key": "Enter new local key if device was reset (16 characters)",
-          "api_enabled": "Enable TinyTuya Cloud API for hybrid mode",
-          "api_client_id": "Access ID from Tuya IoT Platform",
-          "api_client_secret": "Access Secret from Tuya IoT Platform",
-          "api_endpoint": "Select your regional API endpoint",
-          "enable_debug_logging": "Enable detailed logging for troubleshooting",
-          "enable_advanced_entities": "Show all entities (Fan Speed, RGB Mode, Filter Status)",
-          "zone_naming_scheme": "How to name multi-zone entities",
-          "disable_fan_auto_start": "When turning on the light or power, prevent the fan from starting automatically (hood devices only)",
-          "test_connection": "Test device connection after changes",
-          "scan_interval": "How often to update device status (10-300 seconds)"
+          "enable_advanced_entities": "Also create entities such as fan speed, RGB mode and filter status",
+          "disable_fan_auto_start": "Hoods only: switching on the light or the hood does not start the fan"
         }
       }
-    },
-    "error": {
-      "connection_test_failed": "Connection test failed - check device availability",
-      "invalid_local_key_length": "Local key must be exactly 16 characters",
-      "local_key_test_failed": "Failed to connect with new local key. Verify the key is correct.",
-      "missing_device_info": "Device information missing from configuration",
-      "api_client_id_required": "API Client ID is required when API is enabled",
-      "api_client_id_invalid": "API Client ID must be at least 10 characters",
-      "api_client_secret_required": "API Client Secret is required when API is enabled",
-      "api_client_secret_invalid": "API Client Secret must be at least 20 characters",
-      "api_test_failed": "Failed to connect to TinyTuya Cloud API. Verify credentials.",
-      "invalid_region": "Invalid region selected",
-      "invalid_local_key": "Local key must be exactly 16 characters",
-      "qr_code_failed": "Failed to generate QR code. Please try again later.",
-      "auth_failed": "Authentication failed. Please scan the QR code again and confirm in the app."
     }
   },
   "selector": {
-    "connection_method": {
-      "options": {
-        "discovery": "Automatic Discovery",
-        "manual": "Manual Configuration"
-      }
-    },
-    "zone_naming": {
-      "options": {
-        "zone": "Zone 1, Zone 2, ...",
-        "numeric": "1, 2, 3, ...",
-        "custom": "Custom Names"
-      }
-    },
     "device_type": {
       "options": {
         "hermes_style_hood": "KKT Kolbe HERMES & STYLE (Range Hood)",
@@ -551,16 +304,17 @@
         "easy_hcm_hood": "KKT Kolbe EASY HCM (Range Hood)",
         "ind7705hc_cooktop": "KKT IND7705HC (Induction Cooktop)",
         "eb8313hc_oven": "KKT Kolbe EB8313HC (Oven)",
-        "default_hood": "Default Hood - Generic Range Hood"
+        "default_hood": "Generic hood, HCM layout (model unknown)",
+        "default_hood_hermes": "Generic hood, HERMES layout",
+        "not_supported": "This device is not supported"
       }
     },
-    "setup_method": {
+    "api_endpoint": {
       "options": {
-        "smartlife": "SmartLife / Tuya Smart App (recommended, no developer account)",
-        "smart_discovery": "Smart Discovery (network scan + API)",
-        "discovery": "Local discovery (network scan only)",
-        "manual": "Manual setup (IP + local key)",
-        "api_only": "Tuya IoT Platform (developer account)"
+        "eu": "Central Europe",
+        "us": "Western America",
+        "cn": "China",
+        "in": "India"
       }
     }
   },

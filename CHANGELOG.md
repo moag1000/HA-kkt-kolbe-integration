@@ -14,19 +14,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Einrichtung neu aufgebaut**: Die Auswahl der Einrichtungsart und alle Weggabelungen sind Menüs statt Formularen mit „Zurück“-Häkchen. Netzwerksuche, Smart Discovery, das Warten auf die Bestätigung in der SmartLife-App und die Suche nach der LAN-IP zeigen eine Fortschrittsanzeige statt eines leeren Formulars. Die Schritte „Einstellungen“ und „Bestätigen“ am Ende entfallen, neue Geräte starten mit den Standardoptionen. Findet eine Suche nichts, gibt es „Erneut suchen“ oder „Manuell eingeben“.
+- **Alle Texte der Einrichtung übersetzt**: Schritte, Menüpunkte, Fortschrittstexte, Fehler, Abbruchgründe, Modell- und Regionsauswahl kommen aus den Übersetzungen (Deutsch und Englisch) statt aus englischem Text im Code. Ein Test prüft jedes Ergebnis der Flows auf fehlende Texte und Platzhalter.
+- **Optionen aufgeräumt**: Die Optionen eines Geräts sind nur noch „Erweiterte Entitäten“ und „Lüfter-Autostart verhindern“, mit Reload beim Speichern. Abfrageintervall, Debug-Logging und Zonen-Benennung wurden nie gelesen und werden bei der Migration (Version 2.2) aus bestehenden Einträgen entfernt. Verbindungsdaten ändert nur noch „Neu konfigurieren“; die Optionen schreiben nicht mehr in die Verbindungsdaten.
+- **Neu konfigurieren als Menü**: Verbindung (IP und Local Key), Modell und Tuya IoT Platform. Bei einem SmartLife-Konto bedeutet „Neu konfigurieren“ neu anmelden (ersetzt „Token erneuern“ in den Optionen, das Konto hat keine Optionen mehr).
+- **Geräteerkennung an einer Stelle**: Smart Discovery, Tuya IoT Platform, SmartLife und Zeroconf erkennen Modelle und KKT-Geräte mit denselben Funktionen in `helpers/device_detection.py`, vorher gab es drei Kopien mit kleinen Unterschieden.
 - **Lüfter ist die Hauptentität der Haube**: Seit HA 2026.11 zeigen Karten „Gerätename + Entitätsname“. Der Lüfter heißt jetzt wie das Gerät statt „Dunstabzugslüfter“. Entitäts-IDs und Automationen bleiben unverändert, selbst vergebene Namen auch.
 - **Icons aus `icons.json`**: Entitäten mit einem Eintrag in `icons.json` setzen kein festes Icon mehr im Code, das die Einträge dort überschrieben hat. Dadurch greifen zustandsabhängige Icons: Licht und RGB-Licht an/aus, Timer läuft/aus, Lüfterstufe (Select und Number), Verbindung, und ein Icon für das Ereignis `timer_cancelled`.
 
 ### Fixed
 
 - **Zahlen-Entitäten zeigen ganze Zahlen ohne „.0“** (Issue #6): Timer, Kochzonenstufen und andere Zahlen-Entitäten mit ganzzahliger Schrittweite meldeten ihren Wert immer als Kommazahl, deshalb zeigte die Geräteansicht z. B. „30.0“ statt „30“. Ganzzahlige Werte bleiben jetzt ganze Zahlen.
+- **Neue IP per mDNS sofort übernommen**: Meldet sich ein eingerichtetes Gerät unter einer neuen Adresse, wird der Eintrag aktualisiert und neu geladen, auch wenn er wegen der alten Adresse gerade im Setup-Retry hängt. Vorher lief die Verbindung bis zum Neustart mit der alten IP weiter (Zeroconf-Weg) bzw. wartete auf den nächsten Retry.
+- **Tuya-IoT-Zugangsdaten bleiben gespeichert**: Die bei der Einrichtung eingegebenen Zugangsdaten landeten nur im Arbeitsspeicher. Nach einem Neustart bot die Einrichtung des nächsten Geräts sie erst wieder an, wenn ein Eintrag mit Zugangsdaten geladen war. Sie werden jetzt dauerhaft gespeichert und von dort gelesen.
+- **Tuya IoT Platform ohne gemeldete IP**: Meldet die Cloud gar keine Adresse, sucht die Einrichtung jetzt ebenfalls im LAN nach dem Gerät (vorher nur bei einer WAN-Adresse).
 - **Pause bei Tuya-Rate-Limit griff nie**: Die Rate-Limit-Meldung der Tuya-Cloud wurde unterwegs in einen allgemeinen API-Fehler umgewandelt, deshalb kam die Pause (`retry_after`) nie beim Coordinator an, und er fragte weiter alle 30 s. Jetzt pausiert er so lange, wie die Cloud meldet, ohne Angabe 5 Minuten.
-
 - **SmartLife-Reauth bei Geräteeinträgen lief ins Leere**: Lief ein SmartLife-Token ab, startete die Neuanmeldung am Geräteeintrag und speicherte die frischen Tokens dort. Beim Setup liest ein Gerät die Tokens aber nur aus dem Konto-Eintrag, also blieb der abgelaufene Token aktiv und die Anmeldung kam immer wieder. Die Tokens landen jetzt im Konto-Eintrag, Konto und alle zugehörigen Geräte werden neu geladen, und der User Code ist aus dem Konto vorausgefüllt. Die vom Cloud-Konto gemeldete IP (meist die öffentliche WAN-Adresse) überschreibt die LAN-IP nicht mehr.
 - **Local Key per Reauth**: Die Neuanmeldung mit Local Key schrieb nur `local_key`, das Setup liest aber `access_token` zuerst. Nach dem Reload war wieder der alte Schlüssel aktiv. Jetzt werden beide Felder über `helpers/local_key.py` geschrieben (auch beim SmartLife-Reauth).
-- **Token erneuern (Optionen des SmartLife-Kontos)**: Der QR-Code wurde als Bild bei `api.qrserver.com` erzeugt, dabei ging das Login-Token an diesen Dienst. Der QR-Code wird jetzt wie bei der Einrichtung lokal mit dem QR-Code-Selektor angezeigt, und es wird das App-Schema verwendet, mit dem das Konto angelegt wurde (statt fest `smartlife`).
+- **Token erneuern (SmartLife-Konto)**: Der QR-Code wurde als Bild bei `api.qrserver.com` erzeugt, dabei ging das Login-Token an diesen Dienst. Der QR-Code wird jetzt wie bei der Einrichtung lokal mit dem QR-Code-Selektor angezeigt (jetzt unter „Neu konfigurieren“ am Konto).
 - **Neu konfigurieren → API**: Ein leeres Secret-Feld behält laut Formular das gespeicherte Secret, wurde aber als ungültig abgelehnt. Bei unveränderter Client ID und Region bleibt das gespeicherte Secret jetzt erhalten.
-- **Einrichtungsart auf Deutsch**: Die Auswahl der Einrichtungsart hatte keine Übersetzung und war immer englisch.
 
 ## [4.11.0] - 2026-11-24
 

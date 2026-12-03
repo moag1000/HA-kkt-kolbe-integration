@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import logging
+import ipaddress
 from typing import Any
-
-_LOGGER = logging.getLogger(__name__)
 
 
 def is_valid_ip(ip_address: str) -> bool:
@@ -79,39 +77,13 @@ def is_private_ip(ip_address: str | None) -> bool:
     Returns:
         True if IP is in private range, False otherwise.
     """
-    import ipaddress as ipaddr
-
     if not ip_address:
         return False
     try:
-        ip = ipaddr.ip_address(ip_address)
+        ip = ipaddress.ip_address(ip_address)
         return ip.is_private or ip.is_link_local
     except ValueError:
         return False
-
-
-def validate_manual_input(user_input: dict[str, Any]) -> dict[str, str]:
-    """Validate manual configuration input.
-
-    Args:
-        user_input: Dictionary containing user form input.
-
-    Returns:
-        Dictionary of field names to error keys.
-    """
-    errors: dict[str, str] = {}
-
-    # Validate IP address
-    ip_address = user_input.get("host", "").strip()
-    if ip_address and not is_valid_ip(ip_address):
-        errors["host"] = "invalid_ip"
-
-    # Validate device ID
-    device_id = user_input.get("device_id", "").strip()
-    if device_id and not is_valid_device_id(device_id):
-        errors["device_id"] = "invalid_device_id"
-
-    return errors
 
 
 def validate_api_credentials(user_input: dict[str, Any]) -> dict[str, str]:
@@ -139,19 +111,3 @@ def validate_api_credentials(user_input: dict[str, Any]) -> dict[str, str]:
         errors["api_client_secret"] = "api_client_secret_invalid"
 
     return errors
-
-
-def validate_local_key_input(local_key: str) -> str | None:
-    """Validate local key input and return error key if invalid.
-
-    Args:
-        local_key: The local key to validate.
-
-    Returns:
-        Error key string if invalid, None if valid.
-    """
-    if not local_key:
-        return "invalid_local_key"
-    if not is_valid_local_key(local_key):
-        return "invalid_local_key"
-    return None

@@ -146,7 +146,8 @@ async def test_reconfigure_api_empty_secret_keeps_stored(hass: HomeAssistant, no
     entry.add_to_hass(hass)
 
     result = await entry.start_reconfigure_flow(hass)
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"reconfigure_option": "api"})
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "reconfigure_api"})
     assert result["step_id"] == "reconfigure_api"
 
     result = await hass.config_entries.flow.async_configure(
@@ -155,7 +156,7 @@ async def test_reconfigure_api_empty_secret_keeps_stored(hass: HomeAssistant, no
             "api_enabled": True,
             "api_client_id": "client_id_123",
             "api_client_secret": "",
-            "api_endpoint": "https://openapi.tuyaeu.com",
+            "api_endpoint": "eu",
         },
     )
 
@@ -164,10 +165,13 @@ async def test_reconfigure_api_empty_secret_keeps_stored(hass: HomeAssistant, no
     assert entry.data["api_client_secret"] == "secret_secret_secret_1"
 
 
-async def test_renew_token_renders_qr_code_locally(
+async def test_account_relogin_renders_qr_code_locally(
     hass: HomeAssistant, no_setup: None, sharing_client: MagicMock
 ) -> None:
-    """The QR login token must not be sent to an external image service."""
+    """Reconfigure on an account logs in again; the QR code is rendered locally.
+
+    The QR login token must not be sent to an external image service.
+    """
     account = MockConfigEntry(
         domain=DOMAIN,
         unique_id="smartlife_account_user_123456",
@@ -176,25 +180,24 @@ async def test_renew_token_renders_qr_code_locally(
             "entry_type": "account",
             "smartlife_user_code": "EU12345678",
             "smartlife_app_schema": "haauthorize",
-            "smartlife_token_info": {"access_token": "expired"},
+            "smartlife_token_info": {"access_token": "expired", "user_code": "EU12345678"},
         },
     )
     account.add_to_hass(hass)
 
-    result = await hass.config_entries.options.async_init(account.entry_id)
-    assert result["type"] is FlowResultType.MENU
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "renew_token"})
+    result = await account.start_reconfigure_flow(hass)
+    assert result["step_id"] == "smartlife_reauth"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
 
-    assert result["step_id"] == "renew_token"
+    assert result["step_id"] == "smartlife_scan"
     assert not result["errors"]
     assert "qr_code_url" not in (result["description_placeholders"] or {})
     qr_selector = next(iter(result["data_schema"].schema.values()))
     assert isinstance(qr_selector, selector.QrCodeSelector)
     assert qr_selector.config["data"] == "tuyaSmart--qrLogin?token=secret"
-    # The stored app schema is reused
-    assert sharing_client.client_class.call_args.kwargs["app_schema"] == "haauthorize"
 
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     await hass.async_block_till_done()
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
     assert account.data["smartlife_token_info"] == NEW_TOKENS
