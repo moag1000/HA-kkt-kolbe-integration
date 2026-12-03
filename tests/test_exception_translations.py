@@ -25,15 +25,17 @@ _VALIDATION_ERROR = re.compile(r'_validation_error\(\s*"([a-z_]+)"')
 def _raised_keys() -> set[str]:
     """All exception translation keys used in the integration's code.
 
-    Repair issues use translation_key too; their keys live under "issues".
+    Repair issues and selectors use translation_key too; their keys live under
+    "issues" and "selector".
     """
     keys: set[str] = set()
     for path in COMPONENT.rglob("*.py"):
         text = path.read_text()
         keys.update(_TRANSLATION_KEY.findall(text))
         keys.update(_VALIDATION_ERROR.findall(text))
-    issues = json.loads((COMPONENT / "strings.json").read_text()).get("issues", {})
-    return keys - set(issues)
+    strings = json.loads((COMPONENT / "strings.json").read_text())
+    # Selectors (SelectSelectorConfig) use translation_key for their options
+    return keys - set(strings.get("issues", {})) - set(strings.get("selector", {}))
 
 
 def _exception_classes() -> list[type[kkt_exceptions.KKTKolbeError]]:

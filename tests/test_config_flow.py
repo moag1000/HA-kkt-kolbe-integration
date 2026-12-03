@@ -1,1443 +1,1152 @@
-"""Test the KKT Kolbe config flow."""
+"""Tests for the KKT Kolbe config flow, options flow and entry migration.
+
+Every flow result is also checked for complete translations by the autouse
+fixture in conftest.py.
+"""
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Generator
+from typing import Any
 from unittest.mock import AsyncMock
 from unittest.mock import MagicMock
 from unittest.mock import patch
 
+import probatio as vol
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_ACCESS_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.kkt_kolbe.const import DOMAIN
 from custom_components.kkt_kolbe.const import GLOBAL_API_STORAGE_KEY
+from custom_components.kkt_kolbe.smart_discovery import SmartDiscoveryResult
+
+FLOWS = "custom_components.kkt_kolbe.flows"
+FLOW_CLASS = "custom_components.kkt_kolbe.config_flow.KKTKolbeConfigFlow"
+
+HERMES_ID = "bf735dfe2ad64fba7cpyhn"
+NEW_ID = "bfnewdevice0000000000x"
+LOCAL_KEY = "1234567890abcdef"
+API_CREDENTIALS = {
+    "client_id": "existing_client_id_123",
+    "client_secret": "existing_client_secret_1234567890",
+    "endpoint": "https://openapi.tuyaeu.com",
+}
 
 
-@pytest.mark.asyncio
-async def test_domain_constant() -> None:
-    """Test the domain constant is correct."""
-    assert DOMAIN == "kkt_kolbe"
+@pytest.fixture
+def no_setup() -> Generator[AsyncMock]:
+    """Keep created and reloaded entries from running the real setup."""
+    with (
+        patch("custom_components.kkt_kolbe.async_setup_entry", return_value=True) as setup,
+        patch("custom_components.kkt_kolbe.async_unload_entry", return_value=True),
+    ):
+        yield setup
 
 
-@pytest.mark.asyncio
-async def test_config_flow_user_init(hass: HomeAssistant) -> None:
-    """Test the initial step of the config flow shows method selection."""
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
+@pytest.fixture
+def connection_ok() -> Generator[AsyncMock]:
+    with patch(f"{FLOW_CLASS}._test_device_connection", return_value=True) as test:
+        yield test
+
+
+@pytest.fixture
+def stored_api(hass: HomeAssistant) -> dict[str, str]:
+    hass.data[GLOBAL_API_STORAGE_KEY] = dict(API_CREDENTIALS)
+    return API_CREDENTIALS
+
+
+def _device_entry(**data: Any) -> MockConfigEntry:
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="HERMES & STYLE",
+        unique_id=data.get("device_id", HERMES_ID),
+        version=2,
+        minor_version=2,
+        data={
+            "device_id": HERMES_ID,
+            "ip_address": "192.168.1.100",
+            "local_key": LOCAL_KEY,
+            "integration_mode": "manual",
+            "device_type": "hermes_style_hood",
+            "product_name": "ypaixllljc2dcpae",
+            **data,
+        },
+        options={"enable_advanced_entities": True, "disable_fan_auto_start": True},
     )
 
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "user"
-    assert "setup_method" in result["data_schema"].schema
+
+async def _start(hass: HomeAssistant, menu_option: str | None = None) -> dict[str, Any]:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    if menu_option is None:
+        return result
+    return await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": menu_option})
 
 
-@pytest.mark.asyncio
-async def test_config_flow_manual_step(hass: HomeAssistant) -> None:
-    """Test the manual configuration step."""
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
+async def _finish_progress(hass: HomeAssistant, result: dict[str, Any]) -> dict[str, Any]:
+    """Let a progress task finish and continue to the step after it."""
+    assert result["type"] is FlowResultType.SHOW_PROGRESS
+    await hass.async_block_till_done()
+    return await hass.config_entries.flow.async_configure(result["flow_id"])
 
-    # Select manual method
+
+def _schema_default(result: dict[str, Any], field: str) -> Any:
+    """Default of a form field; None when it has none."""
+    for key in result["data_schema"].schema:
+        if str(key) == field:
+            default = key.default() if callable(key.default) else key.default
+            return None if default is vol.UNDEFINED else default
+    raise KeyError(field)
+
+
+def _select_options(result: dict[str, Any], field: str) -> list[dict[str, str]]:
+    for key, value in result["data_schema"].schema.items():
+        if str(key) == field:
+            return list(value.config["options"])
+    raise KeyError(field)
+
+
+# ----------------------------------------------------------------------
+# Start
+# ----------------------------------------------------------------------
+
+
+async def test_user_step_is_a_menu(hass: HomeAssistant) -> None:
+    result = await _start(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["smartlife", "smart_discovery", "discovery", "manual", "api_only"]
+
+
+# ----------------------------------------------------------------------
+# Manual setup and local key
+# ----------------------------------------------------------------------
+
+
+async def test_manual_setup_creates_entry(hass: HomeAssistant, no_setup: AsyncMock, connection_ok: AsyncMock) -> None:
+    result = await _start(hass, "manual")
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "manual"
+
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        user_input={"setup_method": "manual"},
+        {"ip_address": "192.168.1.50", "device_id": NEW_ID, "device_type": "hermes_style_hood"},
+    )
+    assert result["step_id"] == "authentication"
+    assert result["description_placeholders"]["ip_address"] == "192.168.1.50"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"local_key": LOCAL_KEY, "test_connection": True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    connection_ok.assert_awaited_once_with("192.168.1.50", NEW_ID, LOCAL_KEY)
+    entry = result["result"]
+    assert entry.unique_id == NEW_ID
+    assert entry.data == {
+        "device_id": NEW_ID,
+        "device_type": "hermes_style_hood",
+        "product_name": "ypaixllljc2dcpae",
+        "product_id": None,
+        "integration_mode": "manual",
+        "icon_url": None,
+        "ip_address": "192.168.1.50",
+        "local_key": LOCAL_KEY,
+    }
+    assert entry.options == {"enable_advanced_entities": True, "disable_fan_auto_start": True}
+    assert (entry.version, entry.minor_version) == (2, 2)
+
+
+async def test_manual_setup_with_stored_api_credentials_is_hybrid(
+    hass: HomeAssistant, no_setup: AsyncMock, connection_ok: AsyncMock, stored_api: dict[str, str]
+) -> None:
+    result = await _start(hass, "manual")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"ip_address": "192.168.1.50", "device_id": NEW_ID, "device_type": "default_hood"}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": LOCAL_KEY})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["integration_mode"] == "hybrid"
+    assert result["data"]["api_enabled"] is True
+    assert result["data"]["api_client_id"] == stored_api["client_id"]
+    assert result["data"]["api_client_secret"] == stored_api["client_secret"]
+
+
+async def test_manual_setup_validates_input(hass: HomeAssistant) -> None:
+    result = await _start(hass, "manual")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"ip_address": "192.168.1", "device_id": "short", "device_type": "default_hood"}
+    )
+    assert result["step_id"] == "manual"
+    assert result["errors"] == {"ip_address": "invalid_ip", "device_id": "invalid_device_id"}
+    # What was typed stays in the form
+    suggested = {str(key): (key.description or {}).get("suggested_value") for key in result["data_schema"].schema}
+    assert suggested["device_id"] == "short"
+
+
+async def test_authentication_errors(hass: HomeAssistant) -> None:
+    result = await _start(hass, "manual")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"ip_address": "192.168.1.50", "device_id": NEW_ID, "device_type": "default_hood"}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": "short"})
+    assert result["errors"] == {"local_key": "invalid_local_key"}
+
+    with patch(f"{FLOW_CLASS}._test_device_connection", return_value=False):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": LOCAL_KEY})
+    assert result["errors"] == {"base": "invalid_auth"}
+    # The key is kept so the user does not have to type it again
+    assert _schema_default(result, "local_key") == LOCAL_KEY
+
+
+async def test_authentication_without_connection_test(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    result = await _start(hass, "manual")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"ip_address": "192.168.1.50", "device_id": NEW_ID, "device_type": "default_hood"}
+    )
+    with patch(f"{FLOW_CLASS}._test_device_connection", return_value=False) as test:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"local_key": LOCAL_KEY, "test_connection": False}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    test.assert_not_awaited()
+
+
+async def test_manual_setup_aborts_for_configured_device(hass: HomeAssistant, connection_ok: AsyncMock) -> None:
+    _device_entry().add_to_hass(hass)
+    result = await _start(hass, "manual")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"ip_address": "192.168.1.50", "device_id": HERMES_ID, "device_type": "default_hood"}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": LOCAL_KEY})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+# ----------------------------------------------------------------------
+# Local discovery
+# ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def udp_listener() -> Generator[dict[str, dict[str, Any]]]:
+    """Devices the UDP listener has seen; the scan waits for an event."""
+    seen: dict[str, dict[str, Any]] = {}
+    with (
+        patch(f"{FLOWS}.local.async_start_discovery", new_callable=AsyncMock),
+        patch(f"{FLOWS}.local.get_discovered_devices", side_effect=lambda: dict(seen)),
+        patch(f"{FLOWS}.local.LOCAL_SCAN_SECONDS", 0),
+    ):
+        yield seen
+
+
+async def test_discovery_shows_progress_then_devices(
+    hass: HomeAssistant, udp_listener: dict[str, dict[str, Any]], no_setup: AsyncMock, connection_ok: AsyncMock
+) -> None:
+    release = asyncio.Event()
+    scan_started = asyncio.Event()
+
+    async def slow_start(_hass: HomeAssistant) -> None:
+        scan_started.set()
+        await release.wait()
+
+    _device_entry().add_to_hass(hass)  # configured devices are not offered again
+    udp_listener[HERMES_ID] = {"ip": "192.168.1.100"}
+    udp_listener[NEW_ID] = {"ip": "192.168.1.51", "name": NEW_ID}
+
+    with patch(f"{FLOWS}.local.async_start_discovery", side_effect=slow_start):
+        result = await _start(hass, "discovery")
+        assert result["type"] is FlowResultType.SHOW_PROGRESS
+        assert result["progress_action"] == "local_scan"
+        await scan_started.wait()
+        release.set()
+        result = await _finish_progress(hass, result)
+
+    assert result["step_id"] == "discovery_select"
+    assert result["description_placeholders"] == {"found_devices": "1"}
+    options = _select_options(result, "selected_device")
+    assert [option["value"] for option in options] == [NEW_ID]
+    assert options[0]["label"] == f"KKT Kolbe {NEW_ID[:8]} (192.168.1.51)"
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_device": NEW_ID})
+    assert result["step_id"] == "authentication"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": LOCAL_KEY})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["ip_address"] == "192.168.1.51"
+
+
+async def test_discovery_nothing_found_offers_retry_and_manual(
+    hass: HomeAssistant, udp_listener: dict[str, dict[str, Any]]
+) -> None:
+    result = await _start(hass, "discovery")
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "discovery_none"
+    assert result["menu_options"] == ["discovery_retry", "manual"]
+
+    udp_listener[NEW_ID] = {"ip": "192.168.1.51"}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "discovery_retry"})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["step_id"] == "discovery_select"
+
+    result = await _start(hass, "discovery")
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["step_id"] == "discovery_select"
+
+
+async def test_discovery_failure_is_nothing_found(hass: HomeAssistant, udp_listener: dict[str, Any]) -> None:
+    with patch(f"{FLOWS}.local.async_start_discovery", side_effect=OSError("port 6667 in use")):
+        result = await _start(hass, "discovery")
+        if result["type"] is FlowResultType.SHOW_PROGRESS:
+            result = await _finish_progress(hass, result)
+    assert result["step_id"] == "discovery_none"
+
+
+# ----------------------------------------------------------------------
+# Smart discovery
+# ----------------------------------------------------------------------
+
+
+def _smart_result(device_id: str, *, ready: bool, local_key: str | None = None, **kwargs: Any) -> SmartDiscoveryResult:
+    return SmartDiscoveryResult(
+        device_id=device_id,
+        name=kwargs.pop("name", "KKT Hood"),
+        ip_address=kwargs.pop("ip_address", "192.168.1.60"),
+        local_key=local_key,
+        product_name=kwargs.pop("product_name", "ypaixllljc2dcpae"),
+        device_type=kwargs.pop("device_type", "hermes_style_hood"),
+        discovered_via="local+api" if local_key else "local",
+        api_enriched=local_key is not None,
+        ready_to_add=ready,
+        friendly_type=kwargs.pop("friendly_type", "HERMES & STYLE"),
     )
 
-    # Should show manual configuration form
-    assert result["type"] == FlowResultType.FORM
+
+@pytest.fixture
+def smart_discovery() -> Generator[AsyncMock]:
+    discover = AsyncMock(return_value={})
+    with patch(f"{FLOWS}.local.SmartDiscovery") as smart_discovery_class:
+        smart_discovery_class.return_value.async_discover = discover
+        yield discover
+
+
+async def test_smart_discovery_ready_device_is_added_directly(
+    hass: HomeAssistant, smart_discovery: AsyncMock, no_setup: AsyncMock, stored_api: dict[str, str]
+) -> None:
+    smart_discovery.return_value = {
+        NEW_ID: _smart_result(NEW_ID, ready=True, local_key=LOCAL_KEY),
+        HERMES_ID: _smart_result(HERMES_ID, ready=False, ip_address="192.168.1.61"),
+    }
+    result = await _start(hass, "smart_discovery")
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+
+    assert result["step_id"] == "smart_discovery_select"
+    assert result["description_placeholders"] == {"found_count": "2", "ready_count": "1"}
+    # Ready devices first
+    assert [option["value"] for option in _select_options(result, "selected_device")] == [NEW_ID, HERMES_ID]
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_device": NEW_ID})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["local_key"] == LOCAL_KEY
+    assert result["data"]["ip_address"] == "192.168.1.60"
+    assert result["data"]["integration_mode"] == "hybrid"
+    assert result["data"]["api_client_id"] == stored_api["client_id"]
+
+
+async def test_smart_discovery_device_without_key_asks_for_it(
+    hass: HomeAssistant, smart_discovery: AsyncMock, no_setup: AsyncMock, connection_ok: AsyncMock
+) -> None:
+    smart_discovery.return_value = {NEW_ID: _smart_result(NEW_ID, ready=False)}
+    result = await _start(hass, "smart_discovery")
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_device": NEW_ID})
+    assert result["step_id"] == "authentication"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": LOCAL_KEY})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["integration_mode"] == "manual"
+    assert result["data"]["device_type"] == "hermes_style_hood"
+
+
+async def test_smart_discovery_skips_configured_and_offers_retry(
+    hass: HomeAssistant, smart_discovery: AsyncMock
+) -> None:
+    _device_entry().add_to_hass(hass)
+    smart_discovery.return_value = {HERMES_ID: _smart_result(HERMES_ID, ready=True, local_key=LOCAL_KEY)}
+    result = await _start(hass, "smart_discovery")
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "smart_discovery_none"
+    assert result["menu_options"] == ["smart_discovery_retry", "manual"]
+
+    smart_discovery.return_value = {NEW_ID: _smart_result(NEW_ID, ready=False)}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "smart_discovery_retry"}
+    )
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["step_id"] == "smart_discovery_select"
+
+    smart_discovery.return_value = {}
+    result = await _start(hass, "smart_discovery")
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "manual"})
     assert result["step_id"] == "manual"
 
 
-@pytest.mark.asyncio
-async def test_config_flow_discovery_step(hass: HomeAssistant) -> None:
-    """Test the discovery step."""
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
+# ----------------------------------------------------------------------
+# Tuya IoT Platform
+# ----------------------------------------------------------------------
 
-    # Mock discovery to return no devices
-    with patch(
-        "custom_components.kkt_kolbe.config_flow.async_start_discovery",
-        new_callable=AsyncMock,
-    ):
-        with patch(
-            "custom_components.kkt_kolbe.config_flow.get_discovered_devices",
-            return_value={},
-        ):
-            result = await hass.config_entries.flow.async_configure(
-                result["flow_id"],
-                user_input={"setup_method": "discovery"},
-            )
-
-    # Should show discovery form (even with no devices - user can retry or go manual)
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "discovery"
+API_DEVICE = {
+    "id": NEW_ID,
+    "name": "Küche",
+    "product_name": "KKT Kolbe HERMES",
+    "product_id": "ypaixllljc2dcpae",
+    "category": "yyj",
+    "local_key": LOCAL_KEY,
+    "ip": "84.1.2.3",  # the cloud reports the WAN address
+    "icon": "smart/icon/hood.png",
+}
 
 
-@pytest.mark.asyncio
-async def test_config_flow_abort_already_configured(
-    hass: HomeAssistant,
-    mock_config_entry,
+@pytest.fixture
+def api_devices() -> Generator[AsyncMock]:
+    with patch(f"{FLOW_CLASS}._async_fetch_api_devices", return_value=[dict(API_DEVICE)]) as fetch:
+        yield fetch
+
+
+@pytest.fixture
+def lan_lookup() -> Generator[AsyncMock]:
+    with patch(f"{FLOWS}.iot.async_find_local_ip", return_value="192.168.1.70") as lookup:
+        yield lookup
+
+
+async def test_api_only_with_new_credentials(
+    hass: HomeAssistant, api_devices: AsyncMock, lan_lookup: AsyncMock, no_setup: AsyncMock
 ) -> None:
-    """Test that flow aborts if device is already configured."""
-    # Add the existing entry
-    mock_config_entry.add_to_hass(hass)
-
-    # Start a new flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-
-    # Select manual method
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "manual"},
-    )
-
-    # Fill manual form with same device ID
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            "ip_address": "192.168.1.100",
-            "device_id": "bf735dfe2ad64fba7cpyhn",  # Same as mock_config_entry
-            "device_type": "hermes_style_hood",
-        },
-    )
-
-    # After manual step, we go to authentication step
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "authentication"
-
-    # Provide the local key
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            "local_key": "1234567890abcdef",
-            "test_connection": False,  # Skip connection test
-        },
-    )
-
-    # After authentication, we go to settings step
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "settings"
-
-    # Fill settings form
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            "update_interval": 30,
-            "enable_debug_logging": False,
-            "enable_advanced_entities": True,
-        },
-    )
-
-    # After settings, we go to confirmation step
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "confirmation"
-
-    # Confirm - this is where the abort should happen
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"confirm": True},
-    )
-
-    # Now we should get abort as already configured
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
-
-
-@pytest.mark.asyncio
-async def test_config_flow_invalid_ip(hass: HomeAssistant) -> None:
-    """Test that invalid IP address shows error."""
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-
-    # Select manual method
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "manual"},
-    )
-
-    # Try invalid IP
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            "ip_address": "not-an-ip-address",
-            "device_id": "bf735dfe2ad64fba7cpyhn",
-            "device_type": "hermes_style_hood",
-        },
-    )
-
-    # Should show error
-    assert result["type"] == FlowResultType.FORM
-    assert "invalid_ip" in result.get("errors", {}).values() or result["step_id"] == "manual"
-
-
-@pytest.mark.asyncio
-async def test_config_flow_invalid_device_id(hass: HomeAssistant) -> None:
-    """Test that invalid device ID shows error."""
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-
-    # Select manual method
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "manual"},
-    )
-
-    # Try short device ID
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            "ip_address": "192.168.1.100",
-            "device_id": "short",  # Too short
-            "device_type": "hermes_style_hood",
-        },
-    )
-
-    # Should show error
-    assert result["type"] == FlowResultType.FORM
-    assert "invalid_device_id" in result.get("errors", {}).values() or result["step_id"] == "manual"
-
-
-@pytest.mark.asyncio
-async def test_options_flow_init(
-    hass: HomeAssistant,
-    mock_config_entry,
-) -> None:
-    """Test the options flow initialization.
-
-    For device entries (entry_type=device), the options flow goes to 'device' step.
-    For account entries (entry_type=account), it goes to 'account' step.
-    """
-    # Add the entry
-    mock_config_entry.add_to_hass(hass)
-
-    # Mock the integration setup
-    with patch(
-        "custom_components.kkt_kolbe.async_setup_entry",
-        return_value=True,
-    ):
-        await hass.config_entries.async_setup(mock_config_entry.entry_id)
-        await hass.async_block_till_done()
-
-    # Start options flow
-    result = await hass.config_entries.options.async_init(
-        mock_config_entry.entry_id,
-    )
-
-    assert result["type"] == FlowResultType.FORM
-    # Device entries go to 'device' step, account entries go to 'account' step
-    assert result["step_id"] in ("device", "account", "init")
-
-
-@pytest.mark.asyncio
-async def test_reauth_flow(
-    hass: HomeAssistant,
-    mock_config_entry,
-) -> None:
-    """Test the reauthentication flow."""
-    # Add the entry
-    mock_config_entry.add_to_hass(hass)
-
-    # Start reauth flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_REAUTH,
-            "entry_id": mock_config_entry.entry_id,
-        },
-        data=mock_config_entry.data,
-    )
-
-    # Should show reauth form
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "reauth_confirm"
-
-
-@pytest.mark.asyncio
-async def test_reconfigure_flow(
-    hass: HomeAssistant,
-    mock_config_entry,
-) -> None:
-    """Test the reconfigure flow."""
-    # Add the entry
-    mock_config_entry.add_to_hass(hass)
-
-    # Start reconfigure flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_RECONFIGURE,
-            "entry_id": mock_config_entry.entry_id,
-        },
-        data=mock_config_entry.data,
-    )
-
-    # Should show reconfigure menu
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "reconfigure_menu"
-
-
-@pytest.mark.asyncio
-async def test_reconfigure_account_routes_to_smartlife_reauth(
-    hass: HomeAssistant,
-    mock_smartlife_account_entry,
-) -> None:
-    """Account entries (entry_type=account) MUST NOT show the device-reconfigure
-    menu. They have no IP / device_type / API settings — only SmartLife tokens.
-
-    Regression: pre-4.7.1 the dispatcher in async_step_reconfigure didn't check
-    entry_type, so account entries got the device menu and Connection /
-    Device Type / API steps which would error or corrupt the entry.
-    Fix: route account entries directly to the smartlife_reauth flow.
-    """
-    mock_smartlife_account_entry.add_to_hass(hass)
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_RECONFIGURE,
-            "entry_id": mock_smartlife_account_entry.entry_id,
-        },
-        data=mock_smartlife_account_entry.data,
-    )
-
-    # Must land on smartlife_reauth, NOT reconfigure_menu
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "smartlife_reauth"
-
-
-# === SMARTLIFE CONFIG FLOW TESTS ===
-
-
-@pytest.mark.asyncio
-async def test_smartlife_user_code_step(hass: HomeAssistant) -> None:
-    """Test the SmartLife user code input step."""
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-
-    # Select SmartLife method
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "smartlife"},
-    )
-
-    # Should show SmartLife user code form
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "smartlife_user_code"
-    assert "user_code" in result["data_schema"].schema
-
-
-@pytest.mark.asyncio
-async def test_smartlife_user_code_validation(hass: HomeAssistant) -> None:
-    """Test SmartLife user code validation.
-
-    Note: app_schema is now auto-detected, not provided by user.
-    """
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-
-    # Select SmartLife method
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "smartlife"},
-    )
-
-    # Try with empty user code - should show error (app_schema is auto-detected now)
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            "user_code": "",
-        },
-    )
-
-    # Should remain on user code form with error or validation
-    assert result["type"] == FlowResultType.FORM
-    # Either shows error or stays on same step for validation
-    assert result["step_id"] == "smartlife_user_code" or "errors" in result
-
-
-@pytest.mark.asyncio
-async def test_smartlife_scan_step_qr_generation_error(
-    hass: HomeAssistant,
-) -> None:
-    """Test SmartLife scan step when QR code generation fails.
-
-    Note: app_schema is now auto-detected, not provided by user.
-    """
-    from custom_components.kkt_kolbe.exceptions import KKTConnectionError
-
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-
-    # Select SmartLife method
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "smartlife"},
-    )
-
-    # Enter user code - mock QR generation to fail
-    mock_client = MagicMock()
-    mock_client.async_generate_qr_code = AsyncMock(
-        side_effect=KKTConnectionError(operation="qr_code", reason="Network error")
-    )
-
-    # Patch at the module where TuyaSharingClient is imported from
-    with patch(
-        "custom_components.kkt_kolbe.clients.tuya_sharing_client.TuyaSharingClient",
-        return_value=mock_client,
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={
-                "user_code": "EU12345678",
-            },
-        )
-
-    # When QR generation fails, it shows the scan step with errors
-    # The flow may show FORM with errors or stay on the scan step
-    assert result["type"] == FlowResultType.FORM
-    # Either shows error or goes to scan step (behavior may vary based on impl)
-    assert result["step_id"] in ["smartlife_scan", "smartlife_user_code"]
-
-
-@pytest.mark.asyncio
-async def test_is_kkt_device_by_product_id() -> None:
-    """Test _is_kkt_device detection by product_id."""
-    from custom_components.kkt_kolbe.config_flow import _is_kkt_device
-
-    # Create mock device with known KKT product_id
-    mock_device = MagicMock()
-    mock_device.product_id = "ypaixllljc2dcpae"  # HERMES product_id
-    mock_device.device_id = "test123456789012345"
-    mock_device.product_name = "Some Device"
-    mock_device.category = "yyj"
-    mock_device.name = "Test Hood"
-
-    is_kkt, device_type = _is_kkt_device(mock_device)
-
-    assert is_kkt is True
-    assert device_type == "hermes_style_hood"
-
-
-@pytest.mark.asyncio
-async def test_is_kkt_device_by_product_name_prefix() -> None:
-    """Test _is_kkt_device detection by KKT product name prefix."""
-    from custom_components.kkt_kolbe.config_flow import _is_kkt_device
-
-    # Create mock device with KKT prefix in product_name
-    mock_device = MagicMock()
-    mock_device.product_id = "unknown_product_123"
-    mock_device.device_id = "test123456789012345"
-    mock_device.product_name = "KKT Kolbe NEW MODEL"
-    mock_device.category = "yyj"
-    mock_device.name = "My New Hood"
-
-    is_kkt, device_type = _is_kkt_device(mock_device)
-
-    assert is_kkt is True
-    # Unknown model, so device_type is None
-    assert device_type is None
-
-
-@pytest.mark.asyncio
-async def test_is_kkt_device_by_category_and_keywords() -> None:
-    """Test _is_kkt_device detection by category and keywords."""
-    from custom_components.kkt_kolbe.config_flow import _is_kkt_device
-
-    # Create mock device with yyj category and HERMES keyword
-    mock_device = MagicMock()
-    mock_device.product_id = "unknown_product"
-    mock_device.device_id = "test123456789012345"
-    mock_device.product_name = "Smart Hood"
-    mock_device.category = "yyj"
-    mock_device.name = "HERMES Kitchen Hood"
-
-    is_kkt, _device_type = _is_kkt_device(mock_device)
-
-    assert is_kkt is True
-
-
-@pytest.mark.asyncio
-async def test_is_kkt_device_non_kkt() -> None:
-    """Test _is_kkt_device returns False for non-KKT devices."""
-    from custom_components.kkt_kolbe.config_flow import _is_kkt_device
-
-    # Create mock non-KKT device
-    mock_device = MagicMock()
-    mock_device.product_id = "generic_light_product"
-    mock_device.device_id = "light123456789012345"
-    mock_device.product_name = "Generic Smart Light"
-    mock_device.category = "dj"  # Light category
-    mock_device.name = "Living Room Light"
-
-    is_kkt, device_type = _is_kkt_device(mock_device)
-
-    assert is_kkt is False
-    assert device_type is None
-
-
-@pytest.mark.asyncio
-async def test_is_kkt_device_cooktop_category() -> None:
-    """Test _is_kkt_device detection for cooktop (dcl category)."""
-    from custom_components.kkt_kolbe.config_flow import _is_kkt_device
-
-    # Create mock cooktop device
-    mock_device = MagicMock()
-    mock_device.product_id = "p8volecsgzdyun29"  # IND7705HC product_id
-    mock_device.device_id = "cooktop12345678901234"
-    mock_device.product_name = "KKT Kolbe IND7705HC"
-    mock_device.category = "dcl"
-    mock_device.name = "Kitchen Cooktop"
-
-    is_kkt, device_type = _is_kkt_device(mock_device)
-
-    assert is_kkt is True
-    assert device_type == "ind7705hc_cooktop"
-
-
-@pytest.mark.asyncio
-async def test_smartlife_select_devices_form_structure(
-    hass: HomeAssistant,
-) -> None:
-    """Test that SmartLife flow progresses correctly with valid user code.
-
-    Note: Full SmartLife flow testing with progress tasks is complex due to
-    the async nature of QR code scanning. This test validates initial steps.
-    Note: app_schema is now auto-detected, not provided by user.
-    """
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-
-    # Select SmartLife method
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "smartlife"},
-    )
-
-    # Verify we're on user code step
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "smartlife_user_code"
-
-    # Mock client to generate QR code successfully
-    mock_client = MagicMock()
-    mock_client.async_generate_qr_code = AsyncMock(return_value="tuyaSmart--qrLogin?token=test_token")
-
-    # Patch at the module where TuyaSharingClient is imported from
-    with patch(
-        "custom_components.kkt_kolbe.clients.tuya_sharing_client.TuyaSharingClient",
-        return_value=mock_client,
-    ):
-        # Enter user code - this starts the QR scan flow (app_schema auto-detected)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={
-                "user_code": "EU12345678",
-            },
-        )
-
-    # The scan step uses show_progress, which shows scanning status
-    # Result can be FORM, SHOW_PROGRESS, or related progress types
-    assert result["type"] in [
-        FlowResultType.FORM,
-        FlowResultType.SHOW_PROGRESS,
-        FlowResultType.SHOW_PROGRESS_DONE,
-    ]
-    # Should be on scan-related step
-    if result["type"] == FlowResultType.FORM:
-        assert "scan" in result.get("step_id", "") or "smartlife" in result.get("step_id", "")
-
-
-@pytest.mark.asyncio
-async def test_smartlife_reauth_flow(
-    hass: HomeAssistant,
-    mock_smartlife_account_entry,
-) -> None:
-    """Test SmartLife account reauth flow redirects to QR code re-login."""
-    # Add the existing SmartLife account entry
-    mock_smartlife_account_entry.add_to_hass(hass)
-
-    # Start reauth flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_REAUTH,
-            "entry_id": mock_smartlife_account_entry.entry_id,
-        },
-        data=mock_smartlife_account_entry.data,
-    )
-
-    # SmartLife entries should redirect to smartlife_reauth (QR code re-login)
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "smartlife_reauth"
-
-
-@pytest.mark.asyncio
-async def test_smartlife_user_code_schema(hass: HomeAssistant) -> None:
-    """Test SmartLife user code step has correct schema.
-
-    Note: app_schema is now auto-detected (tries haauthorize, smartlife, tuyaSmart).
-    The user only provides user_code.
-    """
-    # Start the flow
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-
-    # Select SmartLife method
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "smartlife"},
-    )
-
-    # Verify we're on the user code step with simplified schema
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "smartlife_user_code"
-    # Only user_code is required now (app_schema is auto-detected)
-    assert "user_code" in result["data_schema"].schema
-
-
-def _make_async_context_client(**attrs: object) -> MagicMock:
-    """Build a MagicMock usable as `async with TuyaCloudClient(...) as client:`.
-
-    Plain MagicMock() doesn't support the async context manager protocol
-    (its __aenter__/__aexit__ would be sync MagicMocks, not awaitable), so
-    tests that exercise `async with api_client:` need this helper.
-    """
-    client = MagicMock()
-    client.__aenter__ = AsyncMock(return_value=client)
-    client.__aexit__ = AsyncMock(return_value=False)
-    for key, value in attrs.items():
-        setattr(client, key, value)
-    return client
-
-
-def _schema_default(schema, key: str):
-    """Look up the default value for a voluptuous schema key by name."""
-    for marker in schema.schema:
-        if str(marker) == key:
-            return marker.default() if callable(marker.default) else marker.default
-    raise KeyError(key)
-
-
-# === TUYA IOT PLATFORM (api_only) CONFIG FLOW TESTS ===
-
-
-@pytest.mark.asyncio
-async def test_api_only_direct_success_creates_entry(hass: HomeAssistant, mock_setup_entry) -> None:
-    """Tuya IoT Platform path: api_only -> submit creds -> device selection -> entry.
-
-    No stored global API credentials, so async_step_api_only goes straight to
-    the credentials form instead of the api_choice detour.
-    """
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "api_only"},
-    )
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "api_only"
-
-    mock_client = _make_async_context_client(
-        test_connection=AsyncMock(return_value=True),
-        get_device_list_with_details=AsyncMock(
-            return_value=[
-                {
-                    "id": "bf735dfe2ad64fba7cpyhn",
-                    "name": "KKT HERMES Hood",
-                    "product_name": "KKT Kolbe HERMES",
-                    "product_id": "ypaixllljc2dcpae",
-                    "category": "yyj",
-                    "ip": "192.168.1.100",
-                    "local_key": "1234567890abcdef",
-                }
-            ]
-        ),
-    )
-
-    with patch(
-        "custom_components.kkt_kolbe.api.TuyaCloudClient",
-        return_value=mock_client,
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={
-                "api_client_id": "test_client_id_1234",
-                "api_client_secret": "test_client_secret_1234567890",
-                "api_endpoint": "https://openapi.tuyaeu.com",
-            },
-        )
-
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "api_device_selection"
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"selected_device": "bf735dfe2ad64fba7cpyhn"},
-    )
-
-    assert result["type"] == FlowResultType.CREATE_ENTRY
-    assert result["data"]["device_id"] == "bf735dfe2ad64fba7cpyhn"
-    assert result["data"]["integration_mode"] == "api_discovery"
-    assert result["data"]["local_key"] == "1234567890abcdef"
-
-
-@pytest.mark.asyncio
-async def test_api_device_selection_aborts_if_already_configured(
-    hass: HomeAssistant,
-    mock_config_entry,
-) -> None:
-    """REGRESSION GUARD: async_step_api_device_selection (config_flow.py ~3048)
-    must call async_set_unique_id + _abort_if_unique_id_configured so the
-    Tuya IoT Platform path can't add the same physical device twice.
-
-    Sets up a device via API-only, but the API-returned device_id matches an
-    already-configured entry -> must ABORT with already_configured instead of
-    creating a duplicate entry.
-    """
-    mock_config_entry.add_to_hass(hass)  # unique_id = bf735dfe2ad64fba7cpyhn
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "api_only"},
-    )
-    assert result["step_id"] == "api_only"
-
-    mock_client = _make_async_context_client(
-        test_connection=AsyncMock(return_value=True),
-        get_device_list_with_details=AsyncMock(
-            return_value=[
-                {
-                    "id": "bf735dfe2ad64fba7cpyhn",  # SAME as mock_config_entry
-                    "name": "KKT HERMES Hood",
-                    "product_name": "KKT Kolbe HERMES",
-                    "product_id": "ypaixllljc2dcpae",
-                    "category": "yyj",
-                    "ip": "192.168.1.100",
-                    "local_key": "1234567890abcdef",
-                }
-            ]
-        ),
-    )
-
-    with patch(
-        "custom_components.kkt_kolbe.api.TuyaCloudClient",
-        return_value=mock_client,
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={
-                "api_client_id": "test_client_id_1234",
-                "api_client_secret": "test_client_secret_1234567890",
-                "api_endpoint": "https://openapi.tuyaeu.com",
-            },
-        )
-
-    assert result["step_id"] == "api_device_selection"
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"selected_device": "bf735dfe2ad64fba7cpyhn"},
-    )
-
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
-
-
-@pytest.mark.asyncio
-async def test_api_only_stored_credentials_routes_via_api_credentials_step(
-    hass: HomeAssistant,
-    mock_setup_entry,
-) -> None:
-    """Full documented path: api_only -> api_choice -> api_credentials ->
-    api_device_selection -> entry, exercised when global API credentials are
-    already stored (so api_only detours through the choice screen).
-    """
-    hass.data[GLOBAL_API_STORAGE_KEY] = {
-        "client_id": "existing_client_id_123",
-        "client_secret": "existing_client_secret_1234567890",
-        "endpoint": "https://openapi.tuyaeu.com",
-    }
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_USER},
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"setup_method": "api_only"},
-    )
-    # Stored credentials exist -> routed to the choice screen, not api_only form
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "api_choice"
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"use_stored_api": False, "manage_api": False},
-    )
-    assert result["type"] == FlowResultType.FORM
+    result = await _start(hass, "api_only")
+    assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "api_credentials"
 
-    mock_client = _make_async_context_client(
-        test_connection=AsyncMock(return_value=True),
-        get_device_list_with_details=AsyncMock(
-            return_value=[
-                {
-                    "id": "bf735dfe2ad64fba7cpyhn",
-                    "name": "KKT HERMES Hood",
-                    "product_name": "KKT Kolbe HERMES range hood",
-                    "product_id": "ypaixllljc2dcpae",
-                    "category": "yyj",
-                    "ip": "192.168.1.100",
-                    "local_key": "1234567890abcdef",
-                }
-            ]
-        ),
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"api_client_id": "short", "api_client_secret": "short", "api_endpoint": "eu"},
     )
-
-    with patch(
-        "custom_components.kkt_kolbe.api.TuyaCloudClient",
-        return_value=mock_client,
-    ):
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={
-                "api_client_id": "new_client_id_12345",
-                "api_client_secret": "new_client_secret_1234567890",
-                "api_endpoint": "https://openapi.tuyaeu.com",
-            },
-        )
-
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "api_device_selection"
+    assert result["errors"] == {
+        "api_client_id": "api_client_id_invalid",
+        "api_client_secret": "api_client_secret_invalid",
+    }
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        user_input={"selected_device": "bf735dfe2ad64fba7cpyhn"},
-    )
-    assert result["type"] == FlowResultType.CREATE_ENTRY
-    assert result["data"]["device_id"] == "bf735dfe2ad64fba7cpyhn"
-
-
-# === SMART DISCOVERY CONFIG FLOW TESTS ===
-
-
-@pytest.mark.asyncio
-async def test_smart_discovery_shows_form_and_creates_entry_when_ready(
-    hass: HomeAssistant,
-    mock_setup_entry,
-) -> None:
-    """Smart Discovery renders a device-selection form, and picking a
-    'ready_to_add' device (has IP + local_key) does one-click entry creation.
-    """
-    from custom_components.kkt_kolbe.smart_discovery import SmartDiscoveryResult
-
-    ready_result = SmartDiscoveryResult(
-        device_id="bf735dfe2ad64fba7cpyhn",
-        name="KKT HERMES Hood",
-        ip_address="192.168.1.100",
-        local_key="1234567890abcdef",
-        product_name="hermes_style_hood",
-        device_type="hermes_style_hood",
-        discovered_via="local+api",
-        api_enriched=True,
-        ready_to_add=True,
-        friendly_type="HERMES & STYLE",
-    )
-
-    mock_discovery_instance = MagicMock()
-    mock_discovery_instance.async_discover = AsyncMock(return_value={"bf735dfe2ad64fba7cpyhn": ready_result})
-
-    with patch(
-        "custom_components.kkt_kolbe.config_flow.SmartDiscovery",
-        return_value=mock_discovery_instance,
-    ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN,
-            context={"source": config_entries.SOURCE_USER},
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={"setup_method": "smart_discovery"},
-        )
-
-        assert result["type"] == FlowResultType.FORM
-        assert result["step_id"] == "smart_discovery"
-        assert "selected_device" in result["data_schema"].schema
-
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={"selected_device": "bf735dfe2ad64fba7cpyhn"},
-        )
-
-    assert result["type"] == FlowResultType.CREATE_ENTRY
-    assert result["data"]["device_id"] == "bf735dfe2ad64fba7cpyhn"
-    assert result["data"]["local_key"] == "1234567890abcdef"
-    assert result["data"]["integration_mode"] == "hybrid"
-
-
-@pytest.mark.asyncio
-async def test_smart_discovery_device_without_local_key_routes_to_authentication(
-    hass: HomeAssistant,
-) -> None:
-    """A discovered device that's NOT ready (no local_key yet) must route to
-    the authentication step instead of trying to create an incomplete entry.
-    """
-    from custom_components.kkt_kolbe.smart_discovery import SmartDiscoveryResult
-
-    not_ready_result = SmartDiscoveryResult(
-        device_id="bf999999999999999999",
-        name="KKT Device",
-        ip_address="192.168.1.150",
-        local_key=None,
-        product_name="auto",
-        device_type="auto",
-        discovered_via="local",
-        api_enriched=False,
-        ready_to_add=False,
-        friendly_type="KKT Kolbe Device",
-    )
-
-    mock_discovery_instance = MagicMock()
-    mock_discovery_instance.async_discover = AsyncMock(return_value={"bf999999999999999999": not_ready_result})
-
-    with patch(
-        "custom_components.kkt_kolbe.config_flow.SmartDiscovery",
-        return_value=mock_discovery_instance,
-    ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN,
-            context={"source": config_entries.SOURCE_USER},
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={"setup_method": "smart_discovery"},
-        )
-        assert result["step_id"] == "smart_discovery"
-
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={"selected_device": "bf999999999999999999"},
-        )
-
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "authentication"
-
-
-@pytest.mark.asyncio
-async def test_smart_discovery_no_devices_shows_retry_form(hass: HomeAssistant) -> None:
-    """No devices found at all -> stays on smart_discovery with a retry option
-    and a no_devices_found error, instead of crashing on an empty schema.
-    """
-    mock_discovery_instance = MagicMock()
-    mock_discovery_instance.async_discover = AsyncMock(return_value={})
-
-    with patch(
-        "custom_components.kkt_kolbe.config_flow.SmartDiscovery",
-        return_value=mock_discovery_instance,
-    ):
-        result = await hass.config_entries.flow.async_init(
-            DOMAIN,
-            context={"source": config_entries.SOURCE_USER},
-        )
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={"setup_method": "smart_discovery"},
-        )
-
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "smart_discovery"
-    assert result["errors"] == {"base": "no_devices_found"}
-    assert "selected_device" not in result["data_schema"].schema
-
-
-# === ZEROCONF DISCOVERY CONFIG FLOW TESTS ===
-
-
-@pytest.mark.asyncio
-async def test_zeroconf_already_configured_aborts(
-    hass: HomeAssistant,
-    mock_config_entry,
-) -> None:
-    """A zeroconf ping for a device_id that's already configured must abort
-    immediately (and silently update the IP), never re-prompting the user.
-    """
-    mock_config_entry.add_to_hass(hass)
-
-    discovery_info = {
-        "host": "192.168.1.222",
-        "device_id": "bf735dfe2ad64fba7cpyhn",  # matches mock_config_entry
-        "name": "bf735dfe2ad64fba7cpyhn._tuya._tcp.local.",
-    }
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_ZEROCONF},
-        data=discovery_info,
-    )
-
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
-
-    # IP should have been silently updated on the existing entry.
-    updated_entry = hass.config_entries.async_get_entry(mock_config_entry.entry_id)
-    assert updated_entry.data.get("ip_address") == "192.168.1.222"
-
-
-@pytest.mark.asyncio
-async def test_zeroconf_no_local_key_aborts_without_api_credentials(
-    hass: HomeAssistant,
-) -> None:
-    """A new (unconfigured) device with no global API credentials stored
-    aborts with no_local_key, deliberately WITHOUT claiming the unique_id, so
-    Smart Discovery / manual setup can still pick the device up afterwards.
-    """
-    discovery_info = {
-        "host": "192.168.1.223",
-        "device_id": "bfnewdevice00000000",
-        "name": "bfnewdevice00000000._smartlife._tcp.local.",
-    }
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={"source": config_entries.SOURCE_ZEROCONF},
-        data=discovery_info,
-    )
-
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "no_local_key"
-
-
-@pytest.mark.asyncio
-async def test_zeroconf_happy_path_confirms_and_creates_entry(
-    hass: HomeAssistant,
-    mock_setup_entry,
-) -> None:
-    """New device, API credentials stored and API enrichment finds a
-    local_key -> zeroconf_confirm form -> one-click entry creation.
-    """
-    hass.data[GLOBAL_API_STORAGE_KEY] = {
-        "client_id": "existing_client_id_123",
-        "client_secret": "existing_client_secret_1234567890",
-        "endpoint": "https://openapi.tuyaeu.com",
-    }
-
-    discovery_info = {
-        "host": "192.168.1.100",
-        "device_id": "bf735dfe2ad64fba7cpyhn",
-        "name": "bf735dfe2ad64fba7cpyhn._tuya._tcp.local.",
-    }
-
-    api_devices = [
         {
-            "id": "bf735dfe2ad64fba7cpyhn",
-            "name": "KKT HERMES Hood",
-            "product_name": "KKT Kolbe HERMES",
-            "product_id": "ypaixllljc2dcpae",
-            "category": "yyj",
-            "local_key": "1234567890abcdef",
-            "icon": None,
-        }
-    ]
+            "api_client_id": " new_client_id_123 ",
+            "api_client_secret": "new_client_secret_1234567890",
+            "api_endpoint": "us",
+        },
+    )
+    api_devices.assert_awaited_once_with(
+        "new_client_id_123", "new_client_secret_1234567890", "https://openapi.tuyaus.com"
+    )
+    # Stored (persistently) for the next device
+    assert hass.data[GLOBAL_API_STORAGE_KEY]["client_id"] == "new_client_id_123"
 
+    assert result["step_id"] == "api_device_selection"
+    assert _select_options(result, "selected_device") == [{"value": NEW_ID, "label": "HERMES & STYLE Hood (Küche)"}]
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_device": NEW_ID})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    lan_lookup.assert_awaited_once()
+    data = result["data"]
+    assert data["ip_address"] == "192.168.1.70"  # never the WAN address
+    assert data["local_key"] == LOCAL_KEY
+    assert data["integration_mode"] == "api_discovery"
+    assert data["api_endpoint"] == "https://openapi.tuyaus.com"
+    assert data["device_type"] == "hermes_style_hood"
+    assert data["icon_url"] == "smart/icon/hood.png"
+
+
+async def test_api_only_lan_address_not_found(
+    hass: HomeAssistant, api_devices: AsyncMock, no_setup: AsyncMock, stored_api: dict[str, str]
+) -> None:
+    with patch(f"{FLOWS}.iot.async_find_local_ip", return_value=None):
+        result = await _start(hass, "api_only")
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "api_use_stored"})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_device": NEW_ID})
+        if result["type"] is FlowResultType.SHOW_PROGRESS:
+            result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "ip_address" not in result["data"]
+
+
+async def test_api_only_stored_credentials_menu(
+    hass: HomeAssistant, api_devices: AsyncMock, lan_lookup: AsyncMock, stored_api: dict[str, str]
+) -> None:
+    result = await _start(hass, "api_only")
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "api_only"
+    assert result["menu_options"] == ["api_use_stored", "api_credentials"]
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "api_credentials"})
+    assert result["step_id"] == "api_credentials"
+    # The stored client id is pre-filled, the secret never
+    assert _schema_default(result, "api_client_id") == stored_api["client_id"]
+    assert _schema_default(result, "api_client_secret") is None
+    assert _schema_default(result, "api_endpoint") == "eu"
+
+
+async def test_api_only_reads_persisted_credentials_after_restart(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """The runtime cache is empty after a restart; the store still has them."""
+    hass_storage["kkt_kolbe.api_credentials"] = {
+        "version": 1,
+        "key": "kkt_kolbe.api_credentials",
+        "data": API_CREDENTIALS,
+    }
+    result = await _start(hass, "api_only")
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "api_only"
+
+
+async def test_api_only_errors_go_back_to_credentials(hass: HomeAssistant, stored_api: dict[str, str]) -> None:
+    with patch(f"{FLOW_CLASS}._async_fetch_api_devices", side_effect=ConnectionError("rejected")):
+        result = await _start(hass, "api_only")
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "api_use_stored"})
+    assert result["step_id"] == "api_credentials"
+    assert result["errors"] == {"base": "api_test_failed"}
+
+    with patch(f"{FLOW_CLASS}._async_fetch_api_devices", return_value=[]):
+        result = await _start(hass, "api_only")
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "api_use_stored"})
+    assert result["errors"] == {"base": "no_kkt_devices_found"}
+
+
+async def test_api_only_all_devices_configured(
+    hass: HomeAssistant, api_devices: AsyncMock, stored_api: dict[str, str]
+) -> None:
+    _device_entry(device_id=NEW_ID).add_to_hass(hass)
+    result = await _start(hass, "api_only")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "api_use_stored"})
+    assert result["step_id"] == "api_credentials"
+    assert result["errors"] == {"base": "all_devices_configured"}
+
+
+# ----------------------------------------------------------------------
+# SmartLife
+# ----------------------------------------------------------------------
+
+
+@pytest.fixture
+def lan_lookup_smartlife() -> Generator[AsyncMock]:
+    with patch(f"{FLOWS}.smartlife.async_find_smartlife_ip", return_value="192.168.1.100") as lookup:
+        yield lookup
+
+
+async def test_smartlife_new_account_creates_account_and_device(
+    hass: HomeAssistant, mock_tuya_sharing_client: MagicMock, lan_lookup_smartlife: AsyncMock, no_setup: AsyncMock
+) -> None:
+    result = await _start(hass, "smartlife")
+    # No account yet: straight to the user code
+    assert result["step_id"] == "smartlife_user_code"
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU1"})
+    assert result["errors"] == {"user_code": "invalid_user_code"}
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    assert result["step_id"] == "smartlife_scan"
+    assert result["description_placeholders"] == {"timeout": "120"}
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["step_id"] == "smartlife_select_devices"
+    assert result["description_placeholders"] == {"kkt_device_count": "1"}
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_devices": HERMES_ID})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+    account = next(e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "account")
+    assert account.unique_id == "smartlife_account_user_123456"
+    assert account.data["smartlife_token_info"]["access_token"] == "access_token_abc"
+    device = result["result"]
+    assert device.unique_id == HERMES_ID
+    assert device.data["parent_entry_id"] == account.entry_id
+    assert device.data["setup_mode"] == "smartlife"
+    assert device.data["local_key"] == LOCAL_KEY
+    assert device.data["ip_address"] == "192.168.1.100"
+    assert device.data["device_type"] == "hermes_style_hood"
+
+
+async def test_smartlife_existing_account_skips_login(
+    hass: HomeAssistant,
+    mock_tuya_sharing_client: MagicMock,
+    mock_smartlife_account_entry: MockConfigEntry,
+    lan_lookup_smartlife: AsyncMock,
+    no_setup: AsyncMock,
+) -> None:
+    mock_tuya_sharing_client._auth_result = MagicMock(success=True, user_id="user_123456")
+    mock_smartlife_account_entry.add_to_hass(hass)
+
+    result = await _start(hass, "smartlife")
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["smartlife_use_existing", "smartlife_user_code"]
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "smartlife_use_existing"}
+    )
+    assert result["step_id"] == "smartlife_select_devices"
+    mock_tuya_sharing_client.client_class.async_from_stored_tokens.assert_awaited_once()
+    mock_tuya_sharing_client.async_generate_qr_code.assert_not_awaited()
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_devices": HERMES_ID})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["parent_entry_id"] == mock_smartlife_account_entry.entry_id
+    # No second account entry
+    assert len(hass.config_entries.async_entries(DOMAIN)) == 2
+
+
+async def test_smartlife_login_timeout_offers_retry(hass: HomeAssistant, mock_tuya_sharing_client: MagicMock) -> None:
+    from custom_components.kkt_kolbe.exceptions import KKTTimeoutError
+
+    mock_tuya_sharing_client.async_poll_login_result.side_effect = KKTTimeoutError()
+    result = await _start(hass, "smartlife")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.MENU
+    assert result["step_id"] == "smartlife_scan_timeout"
+
+    mock_tuya_sharing_client.async_generate_qr_code.reset_mock()
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "smartlife_scan_retry"})
+    assert result["step_id"] == "smartlife_scan"
+    mock_tuya_sharing_client.async_generate_qr_code.assert_awaited_once()  # a fresh QR code
+
+
+async def test_smartlife_login_refused(hass: HomeAssistant, mock_tuya_sharing_client: MagicMock) -> None:
+    mock_tuya_sharing_client.async_poll_login_result.return_value = MagicMock(success=False, error_message="denied")
+    result = await _start(hass, "smartlife")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["step_id"] == "smartlife_scan_failed"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "smartlife_user_code"})
+    assert result["step_id"] == "smartlife_user_code"
+    assert _schema_default(result, "user_code") == "EU12345678"
+
+
+async def test_smartlife_qr_code_fails_for_every_app(hass: HomeAssistant, mock_tuya_sharing_client: MagicMock) -> None:
+    from custom_components.kkt_kolbe.exceptions import KKTAuthenticationError
+
+    mock_tuya_sharing_client.async_generate_qr_code.side_effect = KKTAuthenticationError()
+    result = await _start(hass, "smartlife")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    assert result["step_id"] == "smartlife_user_code"
+    assert result["errors"] == {"user_code": "invalid_user_code"}
+    # haauthorize, SmartLife and Tuya Smart were tried
+    assert mock_tuya_sharing_client.async_generate_qr_code.await_count == 3
+
+
+async def test_smartlife_shows_progress_while_waiting_for_the_app(
+    hass: HomeAssistant, mock_tuya_sharing_client: MagicMock
+) -> None:
+    release = asyncio.Event()
+    login = mock_tuya_sharing_client.async_poll_login_result.return_value
+
+    async def wait_for_app(**_kwargs: Any) -> Any:
+        await release.wait()
+        return login
+
+    mock_tuya_sharing_client.async_poll_login_result.side_effect = wait_for_app
+    result = await _start(hass, "smartlife")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.SHOW_PROGRESS
+    assert result["step_id"] == "smartlife_check_login"
+    assert result["progress_action"] == "qr_login"
+    release.set()
+    result = await _finish_progress(hass, result)
+    assert result["step_id"] == "smartlife_select_devices"
+
+
+async def test_smartlife_no_kkt_devices(hass: HomeAssistant, mock_tuya_sharing_client_no_kkt: MagicMock) -> None:
+    result = await _start(hass, "smartlife")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "no_kkt_devices_found"
+
+
+async def test_smartlife_all_devices_configured(hass: HomeAssistant, mock_tuya_sharing_client: MagicMock) -> None:
+    _device_entry().add_to_hass(hass)
+    result = await _start(hass, "smartlife")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "all_devices_configured"
+
+
+def _unknown_kkt_device() -> MagicMock:
+    device = MagicMock()
+    device.device_id = NEW_ID
+    device.name = "Neue Haube"
+    device.local_key = LOCAL_KEY
+    device.product_id = "unknownproduct01"
+    device.product_name = "KKT Kolbe NEW MODEL"
+    device.category = "yyj"
+    device.ip = "84.1.2.3"
+    device.icon = None
+    return device
+
+
+async def test_smartlife_unknown_model_asks_for_it(
+    hass: HomeAssistant, mock_tuya_sharing_client: MagicMock, lan_lookup_smartlife: AsyncMock, no_setup: AsyncMock
+) -> None:
+    mock_tuya_sharing_client.async_get_devices.return_value = [_unknown_kkt_device()]
+    lan_lookup_smartlife.return_value = None
+    result = await _start(hass, "smartlife")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_devices": NEW_ID})
+
+    assert result["step_id"] == "smartlife_select_device_type"
+    assert result["description_placeholders"]["product_id"] == "unknownproduct01"
+    values = [option["value"] for option in _select_options(result, "device_type")]
+    assert "default_hood" in values
+    assert values[-1] == "not_supported"
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"device_type": "default_hood"})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["device_type"] == "default_hood"
+    # No LAN address found; the WAN address from the cloud is not stored
+    assert "ip_address" not in result["data"]
+
+
+async def test_smartlife_unknown_model_not_supported(hass: HomeAssistant, mock_tuya_sharing_client: MagicMock) -> None:
+    mock_tuya_sharing_client.async_get_devices.return_value = [_unknown_kkt_device()]
+    result = await _start(hass, "smartlife")
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"user_code": "EU12345678"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    if result["type"] is FlowResultType.SHOW_PROGRESS:
+        result = await _finish_progress(hass, result)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_devices": NEW_ID})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"device_type": "not_supported"})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "device_not_supported"
+
+
+# ----------------------------------------------------------------------
+# Zeroconf
+# ----------------------------------------------------------------------
+
+
+async def test_zeroconf_updates_address_and_reloads(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = _device_entry()
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    no_setup.reset_mock()
+
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data={"host": "192.168.1.222", "device_id": HERMES_ID, "name": f"{HERMES_ID}._tuya._tcp.local."},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.data["ip_address"] == "192.168.1.222"
+    # Reloaded, so the connection uses the new address right away
+    no_setup.assert_awaited_once()
+
+    # The same address again changes nothing
+    no_setup.reset_mock()
+    await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data={"host": "192.168.1.222", "device_id": HERMES_ID},
+    )
+    await hass.async_block_till_done()
+    no_setup.assert_not_awaited()
+
+
+async def test_zeroconf_new_address_retries_setup_at_once(hass: HomeAssistant) -> None:
+    """A device that moved usually fails setup; the new address is tried right away."""
+    from homeassistant.exceptions import ConfigEntryNotReady
+
+    entry = _device_entry()
+    entry.add_to_hass(hass)
+    with (
+        patch("custom_components.kkt_kolbe.async_setup_entry", side_effect=ConfigEntryNotReady) as setup,
+        patch("custom_components.kkt_kolbe.async_unload_entry", return_value=True),
+    ):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        assert entry.state is ConfigEntryState.SETUP_RETRY
+        setup.reset_mock()
+        setup.side_effect = None
+        setup.return_value = True
+
+        await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_ZEROCONF},
+            data={"host": "192.168.1.230", "device_id": HERMES_ID},
+        )
+        await hass.async_block_till_done()
+
+    setup.assert_awaited_once()
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.data["ip_address"] == "192.168.1.230"
+
+
+async def test_zeroconf_device_id_from_name(hass: HomeAssistant) -> None:
+    entry = _device_entry()
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN,
+        context={"source": config_entries.SOURCE_ZEROCONF},
+        data={"host": "192.168.1.223", "name": f"{HERMES_ID}._tuya._tcp.local."},
+    )
+    assert result["reason"] == "already_configured"
+    assert entry.data["ip_address"] == "192.168.1.223"
+
+
+async def test_zeroconf_without_device_id(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data={"host": "192.168.1.9", "name": "printer"}
+    )
+    assert result["reason"] == "no_device_id"
+
+
+async def test_zeroconf_without_credentials_leaves_device_to_other_flows(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_ZEROCONF}, data={"host": "192.168.1.9", "device_id": NEW_ID}
+    )
+    assert result["reason"] == "no_local_key"
+    # The unique_id is not claimed, so manual setup still works
+    result = await _start(hass, "manual")
+    assert result["step_id"] == "manual"
+
+
+async def test_zeroconf_one_click_setup(hass: HomeAssistant, no_setup: AsyncMock, stored_api: dict[str, str]) -> None:
     with patch(
         "custom_components.kkt_kolbe.api_manager.GlobalAPIManager.get_kkt_devices_from_api",
-        new_callable=AsyncMock,
-        return_value=api_devices,
+        return_value=[{**API_DEVICE, "id": HERMES_ID}],
     ):
         result = await hass.config_entries.flow.async_init(
             DOMAIN,
             context={"source": config_entries.SOURCE_ZEROCONF},
-            data=discovery_info,
+            data={"host": "192.168.1.100", "device_id": HERMES_ID},
         )
-
-        assert result["type"] == FlowResultType.FORM
-        assert result["step_id"] == "zeroconf_confirm"
-
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"],
-            user_input={},
-        )
-
-    assert result["type"] == FlowResultType.CREATE_ENTRY
-    assert result["data"]["device_id"] == "bf735dfe2ad64fba7cpyhn"
-    assert result["data"]["local_key"] == "1234567890abcdef"
+    assert result["step_id"] == "zeroconf_confirm"
+    assert result["description_placeholders"]["device_name"] == "Küche"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["local_key"] == LOCAL_KEY
+    assert result["data"]["ip_address"] == "192.168.1.100"
     assert result["data"]["integration_mode"] == "hybrid"
+    assert result["data"]["api_client_id"] == stored_api["client_id"]
 
 
-# === RECONFIGURE MENU BRANCH TESTS ===
+# ----------------------------------------------------------------------
+# Reauth
+# ----------------------------------------------------------------------
 
 
-@pytest.mark.asyncio
-async def test_reconfigure_connection_renders_with_empty_local_key_default(
-    hass: HomeAssistant,
-    mock_config_entry,
-) -> None:
-    """The reconfigure 'Connection' form must default local_key to "" and
-    never echo the stored secret back into the form field.
-    """
-    mock_config_entry.add_to_hass(hass)
+async def test_reauth_local_key(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = _device_entry(**{CONF_ACCESS_TOKEN: LOCAL_KEY})
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    assert result["step_id"] == "reauth_confirm"
+    assert [str(key) for key in result["data_schema"].schema] == ["local_key"]
 
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_RECONFIGURE,
-            "entry_id": mock_config_entry.entry_id,
-        },
-        data=mock_config_entry.data,
+    with patch(f"{FLOW_CLASS}._test_device_connection", return_value=False):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": "fedcba0987654321"})
+    assert result["errors"] == {"base": "cannot_connect"}
+
+    with patch(f"{FLOW_CLASS}._test_device_connection", return_value=True):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": "fedcba0987654321"})
+    assert result["reason"] == "reauth_successful"
+    assert entry.data["local_key"] == "fedcba0987654321"
+    assert entry.data[CONF_ACCESS_TOKEN] == "fedcba0987654321"
+
+
+async def test_reauth_api_credentials(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = _device_entry(
+        api_enabled=True,
+        api_client_id="old_client_id_123",
+        api_client_secret="old_secret_00000000000",
+        api_endpoint="https://openapi.tuyaeu.com",
+        integration_mode="hybrid",
     )
-    assert result["step_id"] == "reconfigure_menu"
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass)
+    assert _schema_default(result, "api_client_id") == "old_client_id_123"
 
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"reconfigure_option": "connection"},
-    )
-
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "reconfigure_connection"
-    assert _schema_default(result["data_schema"], "local_key") == ""
-    # Stored secret must never appear as the field default.
-    assert _schema_default(result["data_schema"], "local_key") != mock_config_entry.data["local_key"]
-
-
-@pytest.mark.asyncio
-async def test_reconfigure_connection_applies_update(
-    hass: HomeAssistant,
-    mock_config_entry,
-    mock_setup_entry,
-) -> None:
-    """Submitting the Connection form updates the entry and reloads it."""
-    mock_config_entry.add_to_hass(hass)
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_RECONFIGURE,
-            "entry_id": mock_config_entry.entry_id,
-        },
-        data=mock_config_entry.data,
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"reconfigure_option": "connection"},
-    )
-    assert result["step_id"] == "reconfigure_connection"
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            "ip_address": "192.168.1.200",
-            "local_key": "",  # keep current key
-            "test_connection": False,
-        },
-    )
-    await hass.async_block_till_done()
-
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "reconfigure_successful"
-
-    updated_entry = hass.config_entries.async_get_entry(mock_config_entry.entry_id)
-    assert updated_entry.data["ip_address"] == "192.168.1.200"
-    # Local key preserved since an empty string means "keep current".
-    assert updated_entry.data["local_key"] == "1234567890abcdef"
-
-
-@pytest.mark.asyncio
-async def test_reconfigure_device_type_renders_and_applies(
-    hass: HomeAssistant,
-    mock_config_entry,
-    mock_setup_entry,
-) -> None:
-    """Reconfigure 'Device Type' branch renders a form and updates the entry."""
-    mock_config_entry.add_to_hass(hass)
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_RECONFIGURE,
-            "entry_id": mock_config_entry.entry_id,
-        },
-        data=mock_config_entry.data,
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"reconfigure_option": "device_type"},
-    )
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "reconfigure_device_type"
-    assert "device_type" in result["data_schema"].schema
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"device_type": "ind7705hc_cooktop"},
-    )
-    await hass.async_block_till_done()
-
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "reconfigure_successful"
-
-    updated_entry = hass.config_entries.async_get_entry(mock_config_entry.entry_id)
-    assert updated_entry.data["device_type"] == "ind7705hc_cooktop"
-
-
-@pytest.mark.asyncio
-async def test_reconfigure_api_renders_and_applies(
-    hass: HomeAssistant,
-    mock_config_entry,
-    mock_setup_entry,
-) -> None:
-    """Reconfigure 'API Settings' branch renders a form and, when API is
-    enabled with valid credentials, updates + reloads the entry.
-    """
-    mock_config_entry.add_to_hass(hass)
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_RECONFIGURE,
-            "entry_id": mock_config_entry.entry_id,
-        },
-        data=mock_config_entry.data,
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"reconfigure_option": "api"},
-    )
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "reconfigure_api"
-
-    mock_client = _make_async_context_client(test_connection=AsyncMock(return_value=True))
-
-    with patch(
-        "custom_components.kkt_kolbe.api.TuyaCloudClient",
-        return_value=mock_client,
-    ):
+    with patch(f"{FLOW_CLASS}._async_test_api", return_value=True):
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"],
-            user_input={
-                "api_enabled": True,
-                "api_client_id": "reconf_client_id_1234",
-                "api_client_secret": "reconf_client_secret_1234567890",
-                "api_endpoint": "https://openapi.tuyaeu.com",
+            {
+                "api_client_id": "new_client_id_123",
+                "api_client_secret": "new_secret_00000000000",
+                "api_endpoint": "eu",
             },
         )
-    await hass.async_block_till_done()
-
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "reconfigure_successful"
-
-    updated_entry = hass.config_entries.async_get_entry(mock_config_entry.entry_id)
-    assert updated_entry.data["api_enabled"] is True
-    assert updated_entry.data["api_client_id"] == "reconf_client_id_1234"
-    assert updated_entry.data["integration_mode"] == "hybrid"
+    assert result["reason"] == "reauth_successful"
+    assert entry.data["api_client_secret"] == "new_secret_00000000000"
+    assert entry.data["local_key"] == LOCAL_KEY
 
 
-@pytest.mark.asyncio
-async def test_reconfigure_all_renders_with_empty_local_key_default_and_applies(
-    hass: HomeAssistant,
-    mock_config_entry,
-    mock_setup_entry,
-) -> None:
-    """Reconfigure 'All Settings' branch renders a form (local_key defaults
-    to empty, same rule as Connection) and applies a combined update.
-    """
-    mock_config_entry.add_to_hass(hass)
-
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN,
-        context={
-            "source": config_entries.SOURCE_RECONFIGURE,
-            "entry_id": mock_config_entry.entry_id,
-        },
-        data=mock_config_entry.data,
-    )
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={"reconfigure_option": "all"},
-    )
-    assert result["type"] == FlowResultType.FORM
-    assert result["step_id"] == "reconfigure_all"
-    assert _schema_default(result["data_schema"], "local_key") == ""
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        user_input={
-            "ip_address": "192.168.1.201",
-            "local_key": "",
-            "device_type": "hermes_style_hood",
-            "api_enabled": False,
-            "test_connection": False,
-        },
-    )
-    await hass.async_block_till_done()
-
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "reconfigure_successful"
-
-    updated_entry = hass.config_entries.async_get_entry(mock_config_entry.entry_id)
-    assert updated_entry.data["ip_address"] == "192.168.1.201"
-    assert updated_entry.data["integration_mode"] == "manual"
+# ----------------------------------------------------------------------
+# Reconfigure
+# ----------------------------------------------------------------------
 
 
-# === OPTIONS FLOW (device entry) TESTS ===
-
-
-@pytest.mark.asyncio
-async def test_options_device_step_saves_settings(
-    hass: HomeAssistant,
-    mock_config_entry,
-) -> None:
-    """Options flow for a manual/device entry: async_step_device renders the
-    full options form and saves settings when submitted.
-    """
-    mock_config_entry.add_to_hass(hass)
-
-    with patch(
-        "custom_components.kkt_kolbe.async_setup_entry",
-        return_value=True,
-    ) as mock_setup_entry:
-        await hass.config_entries.async_setup(mock_config_entry.entry_id)
-        await hass.async_block_till_done()
-
-        result = await hass.config_entries.options.async_init(mock_config_entry.entry_id)
-        assert result["type"] == FlowResultType.FORM
-        assert result["step_id"] == "device"
-        assert "api_client_id" in result["data_schema"].schema  # full options incl. IoT Platform API
-
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"],
-            user_input={
-                "scan_interval": 60,
-                "new_local_key": "",
-                "api_enabled": False,
-                "api_client_id": "",
-                "api_client_secret": "",
-                "api_endpoint": "https://openapi.tuyaeu.com",
-                "enable_debug_logging": True,
-                "enable_advanced_entities": True,
-                "zone_naming_scheme": "zone",
-                "disable_fan_auto_start": True,
-                "test_connection": False,
-            },
-        )
-
-        assert result["type"] == FlowResultType.CREATE_ENTRY
-        assert result["data"]["scan_interval"] == 60
-        assert result["data"]["enable_debug_logging"] is True
-
-        # OptionsFlowWithReload reloads the entry because the options changed
-        await hass.async_block_till_done()
-        assert mock_setup_entry.call_count == 2
-        assert mock_config_entry.options["scan_interval"] == 60
-
-
-def _device_options_input(**overrides):
-    data = {
-        "scan_interval": 30,
-        "new_local_key": "",
-        "api_enabled": True,
-        "api_client_id": "test_client_id_123",
-        "api_client_secret": "",
-        "api_endpoint": "https://openapi.tuyaeu.com",
-        "enable_debug_logging": False,
-        "enable_advanced_entities": True,
-        "zone_naming_scheme": "zone",
-        "disable_fan_auto_start": True,
-        "test_connection": True,
-    }
-    data.update(overrides)
-    return data
-
-
-@pytest.mark.asyncio
-async def test_options_keep_api_secret_and_skip_test_when_not_loaded(
-    hass: HomeAssistant,
-    mock_config_entry_with_api,
-) -> None:
-    """Saving options must not require re-entering the API secret, must not
-    store secrets in options, and must work for an entry that failed to load.
-    """
-    entry = mock_config_entry_with_api
-    entry.add_to_hass(hass)  # not set up -> state NOT_LOADED
-
-    with patch("custom_components.kkt_kolbe.async_setup_entry", return_value=True):
-        result = await hass.config_entries.options.async_init(entry.entry_id)
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"], user_input=_device_options_input(scan_interval=60)
-        )
-        await hass.async_block_till_done()
-
-    assert result["type"] == FlowResultType.CREATE_ENTRY
-    assert entry.options["scan_interval"] == 60
-    for key in ("api_client_secret", "api_client_id", "new_local_key", "test_connection", "api_enabled"):
-        assert key not in entry.options
-    assert entry.data["api_client_secret"] == "test_client_secret_456"
-    assert entry.data["api_enabled"] is True
-
-
-@pytest.mark.asyncio
-async def test_options_disable_api_reloads(
-    hass: HomeAssistant,
-    mock_config_entry_with_api,
-) -> None:
-    """Unticking the API switch disables it in entry.data and reloads even if
-    no real option changed.
-    """
-    entry = mock_config_entry_with_api
+async def test_reconfigure_menu(hass: HomeAssistant) -> None:
+    entry = _device_entry()
     entry.add_to_hass(hass)
-    options = {
-        k: v
-        for k, v in _device_options_input().items()
-        if k
-        not in ("api_enabled", "api_client_id", "api_client_secret", "api_endpoint", "new_local_key", "test_connection")
-    }
-    hass.config_entries.async_update_entry(entry, options=options)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    assert result["menu_options"] == ["reconfigure_connection", "reconfigure_device_type", "reconfigure_api"]
+    assert result["description_placeholders"]["current_ip"] == "192.168.1.100"
 
-    with patch("custom_components.kkt_kolbe.async_setup_entry", return_value=True) as mock_setup_entry:
-        await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
-        result = await hass.config_entries.options.async_init(entry.entry_id)
-        result = await hass.config_entries.options.async_configure(
-            result["flow_id"], user_input=_device_options_input(api_enabled=False, test_connection=False)
+    smartlife = _device_entry(device_id=NEW_ID, setup_mode="smartlife", entry_type="device")
+    smartlife.add_to_hass(hass)
+    result = await smartlife.start_reconfigure_flow(hass)
+    # The SmartLife account provides the cloud connection
+    assert result["menu_options"] == ["reconfigure_connection", "reconfigure_device_type"]
+
+
+async def test_reconfigure_connection(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = _device_entry(**{CONF_ACCESS_TOKEN: LOCAL_KEY})
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_connection"}
+    )
+    assert result["step_id"] == "reconfigure_connection"
+    assert _schema_default(result, "ip_address") == "192.168.1.100"
+    assert _schema_default(result, "local_key") == ""  # the key is never shown
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"ip_address": "300.1.1.1", "local_key": "short"}
+    )
+    assert result["errors"] == {"ip_address": "invalid_ip", "local_key": "invalid_local_key"}
+
+    with patch(f"{FLOW_CLASS}._test_device_connection", return_value=False):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"ip_address": "192.168.1.101", "local_key": ""}
         )
-        await hass.async_block_till_done()
+    assert result["errors"] == {"base": "cannot_connect"}
 
-    assert result["type"] == FlowResultType.CREATE_ENTRY
+    with patch(f"{FLOW_CLASS}._test_device_connection", return_value=True) as test:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"ip_address": "192.168.1.101", "local_key": "fedcba0987654321"}
+        )
+    assert result["reason"] == "reconfigure_successful"
+    test.assert_awaited_once_with("192.168.1.101", HERMES_ID, "fedcba0987654321")
+    assert entry.data["ip_address"] == "192.168.1.101"
+    assert entry.data["local_key"] == "fedcba0987654321"
+    assert entry.data[CONF_ACCESS_TOKEN] == "fedcba0987654321"
+
+
+async def test_reconfigure_connection_empty_key_keeps_stored(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = _device_entry()
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_connection"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"ip_address": "192.168.1.102", "local_key": "", "test_connection": False}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["local_key"] == LOCAL_KEY
+    assert entry.data["ip_address"] == "192.168.1.102"
+
+
+async def test_reconfigure_device_type(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = _device_entry(device_type="default_hood", product_name="default_hood")
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "reconfigure_device_type"}
+    )
+    assert _schema_default(result, "device_type") == "default_hood"
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"device_type": "hermes_style_hood"})
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["device_type"] == "hermes_style_hood"
+    assert entry.data["product_name"] == "ypaixllljc2dcpae"
+
+
+async def test_reconfigure_api(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = _device_entry()
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "reconfigure_api"})
+    assert _schema_default(result, "api_enabled") is False
+    user_input = {
+        "api_enabled": True,
+        "api_client_id": "new_client_id_123",
+        "api_client_secret": "new_client_secret_1234567890",
+        "api_endpoint": "eu",
+    }
+    with patch(f"{FLOW_CLASS}._async_test_api", return_value=False):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    assert result["errors"] == {"base": "api_connection_failed"}
+
+    with patch(f"{FLOW_CLASS}._async_test_api", return_value=True):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data["api_enabled"] is True
+    assert entry.data["integration_mode"] == "hybrid"
+    assert entry.data["api_client_secret"] == "new_client_secret_1234567890"
+
+    # Turning it off keeps the credentials for later
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"next_step_id": "reconfigure_api"})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"api_enabled": False})
+    assert result["reason"] == "reconfigure_successful"
     assert entry.data["api_enabled"] is False
-    assert mock_setup_entry.call_count == 2
+    assert entry.data["integration_mode"] == "manual"
+    assert entry.data["api_client_id"] == "new_client_id_123"
+
+
+# ----------------------------------------------------------------------
+# Options
+# ----------------------------------------------------------------------
+
+
+async def test_options_flow_saves_and_reloads(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = _device_entry()
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    no_setup.reset_mock()
+    data_before = dict(entry.data)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    assert [str(key) for key in result["data_schema"].schema] == ["enable_advanced_entities", "disable_fan_auto_start"]
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"enable_advanced_entities": False, "disable_fan_auto_start": False}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options == {"enable_advanced_entities": False, "disable_fan_auto_start": False}
+    # The options flow never touches the connection data
+    assert dict(entry.data) == data_before
+    no_setup.assert_awaited_once()
+
+
+async def test_options_defaults_for_old_entry(hass: HomeAssistant) -> None:
+    entry = _device_entry()
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options={})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert _schema_default(result, "enable_advanced_entities") is True
+    assert _schema_default(result, "disable_fan_auto_start") is True
+
+
+async def test_account_entry_has_no_options(hass: HomeAssistant, mock_smartlife_account_entry: MockConfigEntry) -> None:
+    from custom_components.kkt_kolbe.config_flow import KKTKolbeConfigFlow
+
+    mock_smartlife_account_entry.add_to_hass(hass)
+    assert KKTKolbeConfigFlow.async_supports_options_flow(mock_smartlife_account_entry) is False
+    assert KKTKolbeConfigFlow.async_supports_options_flow(_device_entry()) is True
+
+
+# ----------------------------------------------------------------------
+# Migration
+# ----------------------------------------------------------------------
+
+
+async def test_migration_removes_dead_options(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=HERMES_ID,
+        version=2,
+        minor_version=1,
+        data={"device_id": HERMES_ID, "ip_address": "192.168.1.100", "local_key": LOCAL_KEY, "entry_type": "device"},
+        options={
+            "scan_interval": 30,
+            "update_interval": 30,
+            "enable_debug_logging": True,
+            "zone_naming_scheme": "zone",
+            "enable_advanced_entities": False,
+            "disable_fan_auto_start": True,
+        },
+    )
+    entry.add_to_hass(hass)
+    data_before = dict(entry.data)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (entry.version, entry.minor_version) == (2, 2)
+    assert entry.options == {"enable_advanced_entities": False, "disable_fan_auto_start": True}
+    assert dict(entry.data) == data_before
+
+
+async def test_migration_from_version_1(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=HERMES_ID,
+        version=1,
+        data={
+            "device_id": HERMES_ID,
+            "ip_address": "192.168.1.100",
+            "local_key": LOCAL_KEY,
+            "api_enabled": True,
+            "api_client_id": "client_id_123",
+            "api_client_secret": "secret_secret_secret_1",
+        },
+        options={"scan_interval": 30, "enable_advanced_entities": True},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert (entry.version, entry.minor_version) == (2, 2)
+    assert entry.data["entry_type"] == "device"
+    assert entry.data["setup_mode"] == "iot_platform"
+    assert entry.data["integration_mode"] == "hybrid"
+    assert entry.data["local_key"] == LOCAL_KEY
+    assert entry.options == {"enable_advanced_entities": True}
+
+
+async def test_migration_refuses_future_version(hass: HomeAssistant, no_setup: AsyncMock) -> None:
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=HERMES_ID, version=3, data={"device_id": HERMES_ID})
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+    no_setup.assert_not_awaited()
