@@ -66,6 +66,8 @@ async def test_local_key_reauth_writes_access_token(hass: HomeAssistant, no_setu
         return_value=True,
     ):
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {"local_key": NEW_KEY})
+        # The reload runs in the background; let it finish before teardown
+        await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
@@ -159,6 +161,7 @@ async def test_reconfigure_api_empty_secret_keeps_stored(hass: HomeAssistant, no
             "api_endpoint": "eu",
         },
     )
+    await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
