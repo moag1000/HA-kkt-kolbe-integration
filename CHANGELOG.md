@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.12.0] - 2026-12-03
+
 ### Added
 
 - **Sensor „Timer endet“**: Für jeden Countdown-Datenpunkt (Haube DP 13 bzw. 105, Kochfeld DP 134) gibt es einen Zeitstempel-Sensor, wann der Timer abläuft. Das Dashboard zeigt dadurch einen live laufenden Countdown, und Automationen können direkt auf die Endzeit triggern. Läuft kein Timer, ist der Wert „unbekannt“. Der Countdown meldet nur ganze Minuten, deshalb bleibt die Endzeit stehen, solange sie auf ±90 s passt.
