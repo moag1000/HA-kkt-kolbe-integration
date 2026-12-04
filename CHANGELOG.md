@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Kochzonen: kein Schreiben auf Verdacht**: Ließ sich der gemeldete Zonen-Datenpunkt (z. B. DP 162, Stufen aller fünf Zonen) nicht dekodieren, wurde die neue Stufe auf ein leeres Bitfeld geschrieben und die übrigen Zonen dabei auf 0 gesetzt. Jetzt wird der Befehl wie bei einem noch nicht gemeldeten Datenpunkt mit einer Meldung abgelehnt. Werte über 255 und Zonennummern außerhalb des Bereichs führen zu einem Fehler, statt still umzubrechen (300 wurde zu 44, Zone 0 schrieb die letzte Zone).
+
 ## [4.12.0] - 2026-12-03
 
 ### Added

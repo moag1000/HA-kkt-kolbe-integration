@@ -456,19 +456,27 @@ def build_zone_bitfield(current_data: Any, dp_id: int, zone: int, value: int | b
 
     The other zones keep their values, so the current bitfield must be known:
     building on a DP the device has not reported yet would write 0 / off for
-    every other zone. Raises HomeAssistantError (translated) in that case and
-    ValueError for a DP without bitfield configuration.
+    every other zone. Raises HomeAssistantError (translated) in that case or
+    when the bitfield cannot be decoded, and ValueError for a DP without
+    bitfield configuration, a zone out of range or a value above one byte.
     """
     config = BITFIELD_CONFIG.get(dp_id)
     if not config:
         raise ValueError(f"No bitfield configuration for DP {dp_id}")
-    if current_data is None or current_data == "":
+    if not 1 <= zone <= 8:
+        raise ValueError(f"Zone {zone} out of range for DP {dp_id}")
+    if config["type"] == "value" and not 0 <= int(value) <= 0xFF:
+        # The byte would silently wrap (e.g. 300 -> 44)
+        raise ValueError(f"Value {value} for zone {zone} of DP {dp_id} does not fit in one byte")
+    raw = _as_raw(current_data) if current_data is not None else ""
+    if not raw or not decode_raw_data_to_bytes(raw):
+        # Unknown or undecodable: building on it would write 0 / off for
+        # every other zone
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="zone_state_unknown",
             translation_placeholders={"data_point": str(dp_id)},
         )
-    raw = _as_raw(current_data)
     if config["type"] == "value":
         return update_zone_value_in_bitfield(raw, zone, int(value), config.get("bits_per_zone", 8))
     if config["type"] == "bit":
