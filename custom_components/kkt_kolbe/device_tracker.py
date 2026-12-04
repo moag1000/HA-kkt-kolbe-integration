@@ -135,8 +135,19 @@ class StaleDeviceTracker:
             # HA 2026.8+: a device belongs to exactly one config entry
             entry = self.hass.config_entries.async_get_entry(device.config_entry_id)
             if entry and not entry.disabled_by:
-                # Config entry is active, check coordinator
-                coordinator = getattr(getattr(entry, "runtime_data", None), "coordinator", None)
+                # Config entry is active, check the device's coordinator
+                # (a SmartLife account holds several devices)
+                from .device_context import device_contexts
+
+                tuya_ids = {identifier for domain, identifier in device.identifiers if domain == DOMAIN}
+                coordinator = next(
+                    (
+                        getattr(getattr(context, "runtime_data", None), "coordinator", None)
+                        for context in device_contexts(entry)
+                        if context.device_id in tuya_ids
+                    ),
+                    None,
+                )
                 if coordinator and coordinator.last_update_success:
                     # Coordinator is working, device is not stale
                     return False

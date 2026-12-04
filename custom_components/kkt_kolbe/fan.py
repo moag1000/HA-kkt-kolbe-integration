@@ -19,7 +19,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
-from typing import TYPE_CHECKING
+from functools import partial
 from typing import Any
 
 from homeassistant.components.fan import FanEntity
@@ -33,10 +33,9 @@ from homeassistant.util.percentage import percentage_to_ordered_list_item
 
 from .base_entity import KKTBaseEntity
 from .data import KKTCoordinator
+from .device_context import DeviceContext
+from .device_context import async_setup_device_entities
 from .device_types import get_device_entity_config
-
-if TYPE_CHECKING:
-    from .data import KKTKolbeConfigEntry
 
 # Limit parallel updates - 0 means unlimited (coordinator-based entities)
 PARALLEL_UPDATES = 0
@@ -54,7 +53,16 @@ POWER_ON_DELAY = 0.5  # Delay in seconds after turning on before setting fan spe
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KKTKolbeConfigEntry,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the fan entities of each device of the entry."""
+    await async_setup_device_entities(entry, async_add_entities, partial(_async_setup_device, hass))
+
+
+async def _async_setup_device(
+    hass: HomeAssistant,
+    entry: DeviceContext,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up KKT Kolbe fan entity."""
@@ -91,7 +99,7 @@ class KKTKolbeFan(KKTBaseEntity, FanEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         fan_config: dict[str, Any],
     ) -> None:
         """Initialize the fan."""

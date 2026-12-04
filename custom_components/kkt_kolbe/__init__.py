@@ -4,29 +4,43 @@ from __future__ import annotations
 
 import contextlib
 import logging
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 from typing import Any
 
 import homeassistant.helpers.config_validation as cv
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntryChange
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import CONF_DEVICE_ID
 from homeassistant.const import CONF_IP_ADDRESS
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import Event
 from homeassistant.core import HomeAssistant
+from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import CONF_SMARTLIFE_TOKEN_INFO
 from .const import DOMAIN
-from .const import ENTRY_TYPE_ACCOUNT
 from .const import ENTRY_TYPE_DEVICE
 from .const import PLATFORMS  # noqa: F401
 from .data import KKTKolbeAccountConfigEntry
 from .data import KKTKolbeAccountRuntimeData
-from .data import KKTKolbeConfigEntry
 from .data import KKTKolbeRuntimeData
+from .device_context import LEGACY_ENTRY_ID
+from .device_context import SUBENTRY_OPTIONS
+from .device_context import SUBENTRY_TYPE_DEVICE
+from .device_context import DeviceContext
+from .device_context import device_contexts
+from .device_context import is_account_entry
+from .device_context import iter_device_contexts
+from .device_context import loaded_device_contexts
 from .helpers.local_key import entry_data_with_local_key
 from .helpers.local_key import entry_local_key
 
@@ -64,11 +78,14 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
     - 1: device entries only
     - 2: SmartLife support with entry_type (account/device) and setup_mode
     - 2.2: options without the never-used polling, debug and zone naming settings
+    - 3: SmartLife devices are subentries of their account entry. The device
+      entries are moved in async_setup (_async_migrate_smartlife_devices),
+      before any entry is migrated or set up; here only the version changes.
     """
-    if config_entry.version > 2:
+    if config_entry.version > 3:
         # Downgrade protection: can't migrate from a future version
         _LOGGER.error(
-            "Cannot migrate config entry %s from version %s (current: 2). Please update the integration.",
+            "Cannot migrate config entry %s from version %s (current: 3). Please update the integration.",
             config_entry.entry_id,
             config_entry.version,
         )
@@ -88,11 +105,110 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
         hass.config_entries.async_update_entry(config_entry, data=new_data, version=2, minor_version=1)
         _LOGGER.info("Migrated %s to version 2", config_entry.title)
 
-    if config_entry.minor_version < 2:
+    if config_entry.version == 2 and config_entry.minor_version < 2:
         options = {key: value for key, value in config_entry.options.items() if key not in _DEAD_OPTIONS}
         hass.config_entries.async_update_entry(config_entry, options=options, minor_version=2)
 
+    if config_entry.version == 2:
+        hass.config_entries.async_update_entry(config_entry, version=3, minor_version=1)
+
     return True
+
+
+async def _async_migrate_smartlife_devices(hass: HomeAssistant) -> None:
+    """Turn the device entries of SmartLife accounts into subentries of the account.
+
+    Until version 3 every SmartLife device was a config entry of its own that
+    pointed to its account entry with ``parent_entry_id``. Now the devices are
+    subentries of the account. Each device entry becomes a subentry with the
+    same data and options; its device registry entry and its entities move to
+    the account entry and the subentry (so entity ids, names, areas, history
+    and automations stay), and the old entry is removed.
+
+    The subentry keeps the old entry id as ``legacy_entry_id``: the entities'
+    unique_ids start with it (DeviceContext.entry_id).
+
+    Runs in async_setup, before any entry of the integration is migrated or set
+    up. It only acts on device entries whose account exists, so it is a no-op
+    once done and safe to repeat after an interruption.
+    """
+    entries = hass.config_entries.async_entries(DOMAIN)
+    accounts = {entry.entry_id: entry for entry in entries if is_account_entry(entry)}
+    children = [
+        entry for entry in entries if not is_account_entry(entry) and entry.data.get("parent_entry_id") in accounts
+    ]
+    if not children:
+        return
+
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    for child in children:
+        account = accounts[child.data["parent_entry_id"]]
+        device_id = str(child.data.get("device_id") or child.unique_id or child.entry_id)
+        subentry = next(
+            (sub for sub in account.subentries.values() if sub.unique_id == device_id),
+            None,
+        )
+        if subentry is None:
+            data = {key: value for key, value in child.data.items() if key not in ("entry_type", "parent_entry_id")}
+            data[LEGACY_ENTRY_ID] = child.entry_id
+            data[SUBENTRY_OPTIONS] = dict(child.options)
+            subentry = ConfigSubentry(
+                data=MappingProxyType(data),
+                subentry_type=SUBENTRY_TYPE_DEVICE,
+                title=child.title,
+                unique_id=device_id,
+            )
+            hass.config_entries.async_add_subentry(account, subentry)
+
+        # A disabled device entry stays switched off: its device is disabled
+        # by the user instead (a subentry cannot be disabled), and enabling
+        # the device again enables its entities.
+        # In a disabled account everything else is disabled by the config
+        # entry, as Home Assistant requires.
+        entry_disabled = child.disabled_by is not None
+        account_disabled = account.disabled_by is not None
+        devices = dr.async_entries_for_config_entry(device_registry, child.entry_id)
+        device_disabled_by: dict[str, dr.DeviceEntryDisabler | None] = {}
+        for device in devices:
+            disabled_by = device.disabled_by
+            if disabled_by is dr.DeviceEntryDisabler.CONFIG_ENTRY or (entry_disabled and disabled_by is None):
+                disabled_by = dr.DeviceEntryDisabler.USER
+            if account_disabled and disabled_by is None:
+                disabled_by = dr.DeviceEntryDisabler.CONFIG_ENTRY
+            device_disabled_by[device.id] = disabled_by
+
+        # Entities first: the entity registry removes the entities a device
+        # leaves behind in its old config entry when the device moves.
+        for entity in er.async_entries_for_config_entry(entity_registry, child.entry_id):
+            entity_disabled_by = entity.disabled_by
+            device_off = bool(entity.device_id) and device_disabled_by.get(entity.device_id or "") not in (
+                None,
+                dr.DeviceEntryDisabler.CONFIG_ENTRY,
+            )
+            if entity_disabled_by is er.RegistryEntryDisabler.CONFIG_ENTRY:
+                if device_off:
+                    entity_disabled_by = er.RegistryEntryDisabler.DEVICE
+                elif not account_disabled:
+                    entity_disabled_by = er.RegistryEntryDisabler.USER
+            elif entity_disabled_by is None and account_disabled:
+                entity_disabled_by = er.RegistryEntryDisabler.CONFIG_ENTRY
+            entity_registry.async_update_entity(
+                entity.entity_id,
+                config_entry_id=account.entry_id,
+                config_subentry_id=subentry.subentry_id,
+                disabled_by=entity_disabled_by,
+            )
+        for device in devices:
+            device_registry.async_update_device(
+                device.id,
+                new_config_entry_id=account.entry_id,
+                new_config_subentry_id=subentry.subentry_id,
+                disabled_by=device_disabled_by[device.id],
+            )
+
+        _LOGGER.info("Moved SmartLife device %s into account %s", child.title, account.title)
+        await hass.config_entries.async_remove(child.entry_id)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
@@ -113,6 +229,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
             translation_key="localtuya_conflict",
             learn_more_url="https://github.com/moag1000/HA-kkt-kolbe-integration/issues/8",
         )
+
+    # SmartLife devices become subentries of their account (version 3)
+    await _async_migrate_smartlife_devices(hass)
 
     # Start automatic discovery when Home Assistant starts
     # This enables discovery even before any devices are configured
@@ -153,65 +272,121 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up KKT Kolbe from a config entry.
 
-    Dispatches to appropriate setup function based on entry type:
-    - account: SmartLife account entry (Parent) - manages tokens
-    - device: Device entry (Child or standalone) - manages device connection
+    - account: SmartLife account; its devices are subentries
+    - device: one device set up on its own (manual setup, Tuya IoT Platform)
     """
-    # Determine entry type - default to "device" for backward compatibility
-    entry_type = entry.data.get("entry_type", ENTRY_TYPE_DEVICE)
-
-    if entry_type == ENTRY_TYPE_ACCOUNT:
+    if is_account_entry(entry):
         return await _async_setup_account_entry(hass, entry)
-    else:
-        return await _async_setup_device_entry(hass, entry)
+
+    device = DeviceContext(entry)
+    platforms = await _async_setup_device(hass, device)
+    await hass.config_entries.async_forward_entry_setups(entry, platforms)
+    return True
 
 
 async def _async_setup_account_entry(hass: HomeAssistant, entry: KKTKolbeAccountConfigEntry) -> bool:
-    """Set up a SmartLife account entry (Parent Entry).
+    """Set up a SmartLife account and its devices (subentries).
 
-    Account entries:
-    - Store token information for SmartLife/Tuya Smart authentication
-    - Don't create any devices or platforms directly
-    - Serve as parent for device entries that use their tokens
+    All devices share one SmartLife client and one device list from the
+    cloud. A device that cannot be set up is logged and left out, so it does
+    not take the other devices of the account down with it.
     """
-    _LOGGER.info("Setting up SmartLife account entry: %s", entry.title)
-
-    # Get token info from entry data
-    token_info = entry.data.get(CONF_SMARTLIFE_TOKEN_INFO, {})
-    user_code = entry.data.get("smartlife_user_code", "")
-    app_schema = entry.data.get("smartlife_app_schema", "smartlife")
-
-    if not token_info:
-        _LOGGER.warning("SmartLife account entry %s has no token info stored", entry.entry_id)
-
-    # Find child entries linked to this account
-    child_entry_ids: list[str] = []
-    for config_entry in hass.config_entries.async_entries(DOMAIN):
-        if config_entry.data.get("parent_entry_id") == entry.entry_id:
-            child_entry_ids.append(config_entry.entry_id)
-
-    # Store runtime data for account entry
-    entry.runtime_data = KKTKolbeAccountRuntimeData(
+    token_info = entry.data.get(CONF_SMARTLIFE_TOKEN_INFO) or {}
+    runtime = KKTKolbeAccountRuntimeData(
         token_info=token_info,
-        user_code=user_code,
-        app_schema=app_schema,
-        child_entry_ids=child_entry_ids,
+        user_code=entry.data.get("smartlife_user_code", ""),
+        app_schema=entry.data.get("smartlife_app_schema", "smartlife"),
     )
+    entry.runtime_data = runtime
 
-    _LOGGER.info(
-        "SmartLife account entry setup complete: %s (children: %d)",
-        entry.title,
-        len(child_entry_ids),
-    )
+    if token_info:
+        runtime.smartlife_client = await _async_restore_smartlife_client(hass, entry, token_info)
+    else:
+        _LOGGER.warning("SmartLife account %s has no stored login", entry.title)
 
-    # Account entries don't forward to any platforms
-    # They only manage token information
+    cloud_devices: list[Any] | None = None
+    if runtime.smartlife_client is not None:
+        try:
+            cloud_devices = await runtime.smartlife_client.async_get_devices()
+        except Exception as err:
+            _LOGGER.warning("SmartLife device list of %s not available: %s", entry.title, err)
+
+    device_registry = dr.async_get(hass)
+    platforms: set[str] = set()
+    for device in device_contexts(entry):
+        registry_device = device_registry.async_get_device_by_identifier((DOMAIN, device.device_id), entry.entry_id)
+        if registry_device is not None and registry_device.disabled:
+            _LOGGER.debug("SmartLife device %s is disabled, not set up", device.title)
+            continue
+        try:
+            platforms.update(
+                await _async_setup_device(
+                    hass, device, smartlife_client=runtime.smartlife_client, cloud_devices=cloud_devices
+                )
+            )
+        except Exception as err:
+            _LOGGER.error("SmartLife device %s could not be set up: %s", device.title, err)
+
+    runtime.platforms = sorted(platforms)
+    if runtime.platforms:
+        await hass.config_entries.async_forward_entry_setups(entry, runtime.platforms)
+
+    # Adding or deleting a device (subentry) needs a reload; an update listener
+    # cannot be used (it would also fire on every token refresh, and the
+    # subentry reconfigure flow refuses entries with update listeners).
+    # Subentry id -> issue key of the device (DeviceContext.entry_id)
+    known_devices = {device.subentry_id: device.entry_id for device in device_contexts(entry)}
+
+    @callback
+    def _async_subentries_changed(change: ConfigEntryChange, changed: ConfigEntry) -> None:
+        if (
+            change is not ConfigEntryChange.UPDATED
+            or changed.entry_id != entry.entry_id
+            or set(changed.subentries) == set(known_devices)
+        ):
+            return
+        # Repair issues of a deleted device would otherwise stay forever
+        for subentry_id, key in known_devices.items():
+            if subentry_id not in changed.subentries:
+                for prefix in ("device_offline", "device_id_changed", "local_key_expired"):
+                    ir.async_delete_issue(hass, DOMAIN, f"{prefix}_{key}")
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _async_subentries_changed))
+    _LOGGER.info("SmartLife account %s set up with %d devices", entry.title, len(runtime.devices))
     return True
+
+
+async def _async_restore_smartlife_client(
+    hass: HomeAssistant, account: ConfigEntry, token_info: dict[str, Any]
+) -> Any | None:
+    """Return a SmartLife client from the account's stored tokens (None on failure)."""
+    from .clients.tuya_sharing_client import TuyaSharingClient
+
+    try:
+        client = await TuyaSharingClient.async_from_stored_tokens(hass, token_info)
+    except Exception as err:
+        _LOGGER.warning(
+            "Could not restore the SmartLife login of %s: %s. Cloud fallback will not be available.",
+            account.title,
+            err,
+        )
+        return None
+
+    async def _async_store_tokens(new_token_info: dict[str, Any]) -> None:
+        """Persist tokens the SDK refreshed on the account entry."""
+        _LOGGER.debug("Storing refreshed SmartLife tokens of %s", account.title)
+        hass.config_entries.async_update_entry(
+            account, data={**account.data, CONF_SMARTLIFE_TOKEN_INFO: new_token_info}
+        )
+
+    client.set_token_update_callback(_async_store_tokens)
+    return client
 
 
 async def _async_background_connect(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: DeviceContext,
     coordinator: Any,
     device: Any | None,
     api_client: Any | None,
@@ -294,12 +469,18 @@ async def _async_background_connect(
     await coordinator.async_refresh()
 
 
-async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEntry) -> bool:
-    """Set up a KKT Kolbe device entry.
+async def _async_setup_device(
+    hass: HomeAssistant,
+    entry: DeviceContext,
+    *,
+    smartlife_client: Any = None,
+    cloud_devices: list[Any] | None = None,
+) -> list[str]:
+    """Set up one device and return the platforms its entities need.
 
-    This handles both:
-    - Standalone device entries (manual setup, IoT Platform)
-    - Child device entries (linked to a SmartLife account parent)
+    ``entry`` is the device: a standalone device entry or a subentry of a
+    SmartLife account. For a subentry the account passes its SmartLife client
+    and the device list it fetched once for all its devices.
     """
     from .const import SETUP_MODE_SMARTLIFE
 
@@ -321,10 +502,11 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
     # =========================================================================
     smartlife_token_info: dict[str, Any] | None = None
     parent_entry: ConfigEntry | None = None
-    smartlife_client: Any = None  # TuyaSharingClient for cloud fallback
     smartlife_extended_info: dict[str, Any] = {}  # Extended device info from SmartLife
 
-    if setup_mode == SETUP_MODE_SMARTLIFE:
+    # A SmartLife device entry from before version 3 whose account entry is
+    # gone (it was not migrated to a subentry): look for the parent as before
+    if setup_mode == SETUP_MODE_SMARTLIFE and not entry.is_subentry:
         parent_entry_id = entry.data.get("parent_entry_id")
 
         if parent_entry_id:
@@ -431,7 +613,9 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
             # Get fresh device data including current local_key from SmartLife
             # The client should already have device cache from previous calls
             _LOGGER.debug("Syncing local_key from SmartLife for device %s", device_id[:8])
-            smartlife_devices = await smartlife_client.async_get_devices()
+            smartlife_devices = (
+                cloud_devices if cloud_devices is not None else await smartlife_client.async_get_devices()
+            )
             _LOGGER.debug("Got %d devices from SmartLife", len(smartlife_devices))
 
             for sl_device in smartlife_devices:
@@ -457,9 +641,7 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
                         local_key = fresh_local_key
 
                         # Update config entry with fresh local_key
-                        hass.config_entries.async_update_entry(
-                            entry, data=entry_data_with_local_key(entry.data, fresh_local_key)
-                        )
+                        entry.async_update_data(hass, entry_data_with_local_key(entry.data, fresh_local_key))
                     elif fresh_local_key:
                         # Log masked key comparison for debugging
                         stored_masked = (
@@ -492,7 +674,7 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
                                 new_data = dict(entry.data)
                                 new_data[CONF_IP_ADDRESS] = fresh_ip
                                 new_data["ip_address"] = fresh_ip
-                                hass.config_entries.async_update_entry(entry, data=new_data)
+                                entry.async_update_data(hass, new_data)
                             else:
                                 _LOGGER.debug(
                                     "SmartLife returned public IP %s for device %s - ignoring "
@@ -670,7 +852,6 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
     )
 
     # Register device in device registry with version info
-    from homeassistant.helpers import device_registry as dr
 
     from .const import VERSION as INTEGRATION_VERSION
 
@@ -691,7 +872,8 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
 
     # async_get_or_create also updates these fields on an existing device
     device_registry.async_get_or_create(
-        config_entry_id=entry.entry_id,
+        config_entry_id=entry.config_entry.entry_id,
+        config_subentry_id=entry.subentry_id,
         identifiers={(DOMAIN, device_id)},
         manufacturer="KKT Kolbe",
         name=device_info.get("name", "KKT Kolbe Device"),
@@ -714,9 +896,6 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
             name=f"kkt_kolbe_{entry.entry_id}_icon",
         )
 
-    # Load only the platforms needed for this specific device
-    await hass.config_entries.async_forward_entry_setups(entry, platforms)
-
     # Repair card if the device stays unreachable for a day
     from .offline_monitor import OfflineMonitor
 
@@ -726,7 +905,7 @@ async def _async_setup_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEn
     # reauth flows reload via async_update_reload_and_abort, so no config entry
     # update listener is registered (combining both is an error from HA 2026.12).
 
-    return True
+    return platforms
 
 
 async def _async_download_device_icon(hass: HomeAssistant, device_id: str, icon_url: str) -> None:
@@ -742,69 +921,67 @@ async def _async_download_device_icon(hass: HomeAssistant, device_id: str, icon_
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Clean up repair issues of a removed entry."""
+    """Clean up repair issues of a removed entry (and of the devices of an account)."""
     from .offline_monitor import async_remove_issue
 
-    async_remove_issue(hass, entry)
+    for device in device_contexts(entry):
+        async_remove_issue(hass, device)
 
     # The last device was deleted (not just reloaded): free the UDP discovery
     # ports 6666/6667/7000 so other Tuya integrations can use them. A config
     # flow started later starts discovery again.
-    remaining_devices = [
-        other
-        for other in hass.config_entries.async_entries(DOMAIN)
-        if other.entry_id != entry.entry_id and other.data.get("entry_type", ENTRY_TYPE_DEVICE) != ENTRY_TYPE_ACCOUNT
-    ]
-    if not remaining_devices:
+    if not any(device.config_entry.entry_id != entry.entry_id for device in iter_device_contexts(hass)):
         from .discovery import async_stop_discovery
 
         await async_stop_discovery()
 
 
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: ConfigEntry, device_entry: dr.DeviceEntry
+) -> bool:
+    """Allow deleting a device only when no configured device uses it anymore."""
+    configured = {device.device_id for device in device_contexts(entry)}
+    return not any(domain == DOMAIN and identifier in configured for domain, identifier in device_entry.identifiers)
+
+
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Unload a config entry.
-
-    Handles both account entries and device entries.
-    """
-    entry_type = entry.data.get("entry_type", ENTRY_TYPE_DEVICE)
-
-    if entry_type == ENTRY_TYPE_ACCOUNT:
-        return await _async_unload_account_entry(hass, entry)
+    """Unload a device entry or a SmartLife account with its devices."""
+    if is_account_entry(entry):
+        runtime = getattr(entry, "runtime_data", None)
+        platforms = list(getattr(runtime, "platforms", None) or [])
     else:
-        return await _async_unload_device_entry(hass, entry)
+        platforms = _device_platforms(DeviceContext(entry))
 
+    unload_ok: bool = await hass.config_entries.async_unload_platforms(entry, platforms) if platforms else True
+    if not unload_ok:
+        return False
 
-async def _async_unload_account_entry(hass: HomeAssistant, entry: KKTKolbeAccountConfigEntry) -> bool:
-    """Unload a SmartLife account entry (Parent Entry).
+    for device in loaded_device_contexts(entry):
+        await _async_shutdown_device(device)
 
-    Note: Child device entries should be unloaded separately by Home Assistant
-    when the user removes the account. This function only cleans up the account
-    entry itself.
-    """
-    _LOGGER.info("Unloading SmartLife account entry: %s", entry.title)
+    if (
+        is_account_entry(entry)
+        and (client := getattr(getattr(entry, "runtime_data", None), "smartlife_client", None)) is not None
+    ):
+        with contextlib.suppress(Exception):
+            await client.async_close()
 
-    # Get child entry IDs before cleanup
-    child_entry_ids: list[str] = []
-    if hasattr(entry, "runtime_data") and entry.runtime_data:
-        child_entry_ids = entry.runtime_data.child_entry_ids
-    else:
-        # Fallback: scan for child entries
-        for config_entry in hass.config_entries.async_entries(DOMAIN):
-            if config_entry.data.get("parent_entry_id") == entry.entry_id:
-                child_entry_ids.append(config_entry.entry_id)
-
-    # Log warning if there are still child entries
-    if child_entry_ids:
-        _LOGGER.warning(
-            "Unloading SmartLife account entry %s with %d child devices still linked. "
-            "Child devices may need token refresh via a new account entry.",
-            entry.entry_id,
-            len(child_entry_ids),
-        )
-
-    # Account entries don't have platforms to unload
-    _LOGGER.info("SmartLife account entry unloaded: %s", entry.title)
+    # Discovery and actions are integration-wide and stay running
+    # (stopped on EVENT_HOMEASSISTANT_STOP, see async_setup).
     return True
+
+
+def _device_platforms(device: DeviceContext) -> list[str]:
+    """Platforms a standalone device entry forwarded."""
+    from .device_types import get_device_info_by_product_name
+    from .device_types import get_device_platforms
+
+    runtime = getattr(device, "runtime_data", None)
+    if runtime is not None:
+        device_info = runtime.device_info
+    else:
+        device_info = get_device_info_by_product_name(device.data.get("product_name", "unknown"))
+    return _with_event_platform(get_device_platforms(device_info.get("category", "unknown")))
 
 
 def _entity_dps(device: dict[str, Any]) -> list[int]:
@@ -817,51 +994,28 @@ def _entity_dps(device: dict[str, Any]) -> list[int]:
     return sorted(dps)
 
 
-async def _async_unload_device_entry(hass: HomeAssistant, entry: KKTKolbeConfigEntry) -> bool:
-    """Unload a KKT Kolbe device entry."""
+async def _async_shutdown_device(device: DeviceContext) -> None:
+    """Stop the coordinator and close the local connection of a device."""
     import asyncio
 
-    from .device_types import get_device_platforms
+    runtime = device.runtime_data
+    if runtime is None:
+        return
+    # Shutdown coordinator with timeout to prevent hanging during HA shutdown
+    _SHUTDOWN_TIMEOUT = 30
+    coordinator = runtime.coordinator
+    # Mark destroyed first so any in-flight deferred refresh callbacks
+    # noop instead of running against the torn-down coordinator.
+    coordinator.async_mark_destroyed()
+    try:
+        async with asyncio.timeout(_SHUTDOWN_TIMEOUT):
+            await coordinator.async_shutdown()
+    except TimeoutError:
+        _LOGGER.warning("Coordinator shutdown timed out after %ds for %s", _SHUTDOWN_TIMEOUT, device.title)
 
-    # Use runtime_data if available, fallback to entry.data
-    if hasattr(entry, "runtime_data") and entry.runtime_data:
-        device_info = entry.runtime_data.device_info
-    else:
-        from .device_types import get_device_info_by_product_name
-
-        product_name = entry.data.get("product_name", "unknown")
-        device_info = get_device_info_by_product_name(product_name)
-
-    platforms = _with_event_platform(get_device_platforms(device_info.get("category", "unknown")))
-
-    unload_ok: bool = await hass.config_entries.async_unload_platforms(entry, platforms)
-    if unload_ok:
-        # Shutdown coordinator with timeout to prevent hanging during HA shutdown
-        _SHUTDOWN_TIMEOUT = 30
-        if hasattr(entry, "runtime_data") and entry.runtime_data:
-            coordinator = entry.runtime_data.coordinator
-            # Mark destroyed first so any in-flight deferred refresh callbacks
-            # noop instead of running against the torn-down coordinator.
-            coordinator.async_mark_destroyed()
-            try:
-                async with asyncio.timeout(_SHUTDOWN_TIMEOUT):
-                    await coordinator.async_shutdown()
-            except TimeoutError:
-                _LOGGER.warning(
-                    "Coordinator shutdown timed out after %ds for %s",
-                    _SHUTDOWN_TIMEOUT,
-                    entry.title,
-                )
-
-            # Close the persistent local socket and stop its heartbeat. Tuya
-            # devices allow only a few local connections; a socket left open
-            # by a reload can block the new connection until it times out.
-            device = getattr(entry.runtime_data, "device", None)
-            if device is not None:
-                with contextlib.suppress(Exception):
-                    await device.async_disconnect()
-
-        # Discovery and actions are integration-wide and stay running
-        # (stopped on EVENT_HOMEASSISTANT_STOP, see async_setup).
-
-    return unload_ok
+    # Close the persistent local socket and stop its heartbeat. Tuya
+    # devices allow only a few local connections; a socket left open
+    # by a reload can block the new connection until it times out.
+    if runtime.device is not None:
+        with contextlib.suppress(Exception):
+            await runtime.device.async_disconnect()

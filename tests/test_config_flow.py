@@ -16,7 +16,9 @@ from unittest.mock import patch
 import probatio as vol
 import pytest
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import CONF_ACCESS_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -157,7 +159,7 @@ async def test_manual_setup_creates_entry(hass: HomeAssistant, no_setup: AsyncMo
         "local_key": LOCAL_KEY,
     }
     assert entry.options == {"enable_advanced_entities": True, "disable_fan_auto_start": True}
-    assert (entry.version, entry.minor_version) == (2, 2)
+    assert (entry.version, entry.minor_version) == (3, 1)
 
 
 async def test_manual_setup_with_stored_api_credentials_is_hybrid(
@@ -549,6 +551,12 @@ async def test_api_only_all_devices_configured(
 # ----------------------------------------------------------------------
 
 
+def _only_subentry(entry: MockConfigEntry | ConfigEntry) -> ConfigSubentry:
+    """The single subentry of an account entry."""
+    assert len(entry.subentries) == 1, entry.subentries
+    return next(iter(entry.subentries.values()))
+
+
 @pytest.fixture
 def lan_lookup_smartlife() -> Generator[AsyncMock]:
     with patch(f"{FLOWS}.smartlife.async_find_smartlife_ip", return_value="192.168.1.100") as lookup:
@@ -581,16 +589,21 @@ async def test_smartlife_new_account_creates_account_and_device(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
 
-    account = next(e for e in hass.config_entries.async_entries(DOMAIN) if e.data.get("entry_type") == "account")
+    # One account entry; the device is a subentry of it
+    account = result["result"]
+    assert hass.config_entries.async_entries(DOMAIN) == [account]
+    assert account.data["entry_type"] == "account"
     assert account.unique_id == "smartlife_account_user_123456"
     assert account.data["smartlife_token_info"]["access_token"] == "access_token_abc"
-    device = result["result"]
+    device = _only_subentry(account)
+    assert device.subentry_type == "device"
     assert device.unique_id == HERMES_ID
-    assert device.data["parent_entry_id"] == account.entry_id
+    assert "parent_entry_id" not in device.data
     assert device.data["setup_mode"] == "smartlife"
     assert device.data["local_key"] == LOCAL_KEY
     assert device.data["ip_address"] == "192.168.1.100"
     assert device.data["device_type"] == "hermes_style_hood"
+    assert device.data["options"] == {"enable_advanced_entities": True, "disable_fan_auto_start": True}
 
 
 async def test_smartlife_existing_account_skips_login(
@@ -617,10 +630,15 @@ async def test_smartlife_existing_account_skips_login(
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"selected_devices": HERMES_ID})
     if result["type"] is FlowResultType.SHOW_PROGRESS:
         result = await _finish_progress(hass, result)
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"]["parent_entry_id"] == mock_smartlife_account_entry.entry_id
-    # No second account entry
-    assert len(hass.config_entries.async_entries(DOMAIN)) == 2
+    # The device becomes a subentry of the existing account, no new entry
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "device_added_to_account"
+    assert result["description_placeholders"] == {
+        "device_name": "HERMES & STYLE Hood",
+        "account": mock_smartlife_account_entry.title,
+    }
+    assert hass.config_entries.async_entries(DOMAIN) == [mock_smartlife_account_entry]
+    assert _only_subentry(mock_smartlife_account_entry).unique_id == HERMES_ID
 
 
 async def test_smartlife_login_timeout_offers_retry(hass: HomeAssistant, mock_tuya_sharing_client: MagicMock) -> None:
@@ -744,9 +762,10 @@ async def test_smartlife_unknown_model_asks_for_it(
     if result["type"] is FlowResultType.SHOW_PROGRESS:
         result = await _finish_progress(hass, result)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"]["device_type"] == "default_hood"
+    device = _only_subentry(result["result"])
+    assert device.data["device_type"] == "default_hood"
     # No LAN address found; the WAN address from the cloud is not stored
-    assert "ip_address" not in result["data"]
+    assert "ip_address" not in device.data
 
 
 async def test_smartlife_unknown_model_not_supported(hass: HomeAssistant, mock_tuya_sharing_client: MagicMock) -> None:
@@ -1112,7 +1131,7 @@ async def test_migration_removes_dead_options(hass: HomeAssistant, no_setup: Asy
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert (entry.version, entry.minor_version) == (2, 2)
+    assert (entry.version, entry.minor_version) == (3, 1)
     assert entry.options == {"enable_advanced_entities": False, "disable_fan_auto_start": True}
     assert dict(entry.data) == data_before
 
@@ -1136,7 +1155,7 @@ async def test_migration_from_version_1(hass: HomeAssistant, no_setup: AsyncMock
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
-    assert (entry.version, entry.minor_version) == (2, 2)
+    assert (entry.version, entry.minor_version) == (3, 1)
     assert entry.data["entry_type"] == "device"
     assert entry.data["setup_mode"] == "iot_platform"
     assert entry.data["integration_mode"] == "hybrid"
@@ -1145,7 +1164,7 @@ async def test_migration_from_version_1(hass: HomeAssistant, no_setup: AsyncMock
 
 
 async def test_migration_refuses_future_version(hass: HomeAssistant, no_setup: AsyncMock) -> None:
-    entry = MockConfigEntry(domain=DOMAIN, unique_id=HERMES_ID, version=3, data={"device_id": HERMES_ID})
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=HERMES_ID, version=4, data={"device_id": HERMES_ID})
     entry.add_to_hass(hass)
     assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.MIGRATION_ERROR

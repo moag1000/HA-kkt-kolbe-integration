@@ -65,7 +65,7 @@
       },
       "smartlife_select_devices": {
         "title": "Gerät wählen",
-        "description": "{kkt_device_count} KKT-Kolbe-Gerät(e) des Kontos sind noch nicht hinzugefügt. Wähle eins, für weitere Geräte die Einrichtung erneut starten.",
+        "description": "{kkt_device_count} KKT-Kolbe-Gerät(e) des Kontos sind noch nicht hinzugefügt. Wähle eins. Weitere Geräte fügst du am Konto mit Gerät hinzufügen hinzu.",
         "data": {
           "selected_devices": "Gerät"
         }
@@ -273,7 +273,90 @@
       "smartlife_not_authenticated": "Die SmartLife-Anmeldung wurde nicht abgeschlossen. Bitte neu starten.",
       "reauth_failed": "Der Eintrag existiert nicht mehr.",
       "reauth_successful": "Erneut angemeldet. Das Gerät wird neu geladen.",
-      "reconfigure_successful": "Gespeichert. Das Gerät wird neu geladen."
+      "reconfigure_successful": "Gespeichert. Das Gerät wird neu geladen.",
+      "device_added_to_account": "{device_name} wurde zu {account} hinzugefügt."
+    }
+  },
+  "config_subentries": {
+    "device": {
+      "entry_type": "Gerät",
+      "initiate_flow": {
+        "user": "Gerät hinzufügen"
+      },
+      "step": {
+        "user": {
+          "title": "Gerät hinzufügen",
+          "description": "{kkt_device_count} KKT-Kolbe-Gerät(e) von {account} sind noch nicht hinzugefügt. Wähle eins.",
+          "data": {
+            "selected_devices": "Gerät"
+          }
+        },
+        "select_device_type": {
+          "title": "Modell wählen",
+          "description": "**{device_name}** ist ein KKT-Kolbe-Gerät, dessen Modell noch nicht bekannt ist (Produkt {product_name}, ID {product_id}, Kategorie {category}).\n\nWähle das ähnlichste Modell. Bitte melde die Produkt-ID auch in einem Issue, damit es künftig erkannt wird.",
+          "data": {
+            "device_type": "Modell"
+          }
+        },
+        "find_ip": {
+          "title": "Suche das Gerät"
+        },
+        "reconfigure": {
+          "title": "{device_name} neu konfigurieren",
+          "description": "Adresse: {current_ip}\nModell: {current_device_type}",
+          "menu_options": {
+            "connection": "Adresse und Local Key",
+            "device_type": "Modell",
+            "device_options": "Optionen"
+          }
+        },
+        "connection": {
+          "title": "Adresse und Local Key",
+          "data": {
+            "ip_address": "IP-Adresse",
+            "local_key": "Local Key",
+            "test_connection": "Verbindung testen"
+          },
+          "data_description": {
+            "local_key": "Leer lassen, um den gespeicherten Key zu behalten"
+          }
+        },
+        "device_type": {
+          "title": "Modell",
+          "description": "Das Modell bestimmt, welche Entitäten **{device_name}** hat.",
+          "data": {
+            "device_type": "Modell"
+          }
+        },
+        "device_options": {
+          "title": "Optionen von {device_name}",
+          "data": {
+            "enable_advanced_entities": "Erweiterte Entitäten",
+            "disable_fan_auto_start": "Lüfter beim Einschalten aus lassen"
+          },
+          "data_description": {
+            "enable_advanced_entities": "Auch Entitäten wie Lüfterstufe, RGB-Modus und Filterstatus anlegen",
+            "disable_fan_auto_start": "Nur Hauben: Einschalten von Licht oder Haube startet den Lüfter nicht"
+          }
+        }
+      },
+      "progress": {
+        "find_ip": "Suche die Adresse von {device_name} im Heimnetz (bis zu 10 Sekunden)."
+      },
+      "error": {
+        "cannot_connect": "Keine Verbindung zum Gerät. Adresse und Netzwerk prüfen.",
+        "invalid_ip": "Keine gültige IPv4-Adresse.",
+        "invalid_local_key": "Der Local Key hat 16 Zeichen."
+      },
+      "abort": {
+        "already_configured": "Dieses Gerät ist bereits hinzugefügt.",
+        "device_not_found": "Das Gerät ist nicht mehr im Konto.",
+        "device_not_supported": "Es wurde nichts hinzugefügt.",
+        "cannot_connect": "Keine Verbindung zur SmartLife-Cloud. Bitte später erneut versuchen.",
+        "no_kkt_devices_found": "Das Konto enthält kein KKT-Kolbe-Gerät.",
+        "all_devices_configured": "Alle KKT-Kolbe-Geräte des Kontos sind bereits hinzugefügt.",
+        "smartlife_not_authenticated": "Die SmartLife-Anmeldung des Kontos funktioniert nicht mehr. Bitte über Neu konfigurieren am Konto erneut anmelden."
+      }
     }
   },
   "options": {

@@ -8,8 +8,10 @@ without calling the ``kkt_kolbe.reconnect_device`` action by hand.
 from __future__ import annotations
 
 import logging
+from functools import partial
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -19,7 +21,8 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .data import KKTCoordinator
-from .data import KKTKolbeConfigEntry
+from .device_context import DeviceContext
+from .device_context import async_setup_device_entities
 from .services import async_reconnect_coordinator
 
 _LOGGER = logging.getLogger(__name__)
@@ -30,7 +33,16 @@ PARALLEL_UPDATES = 1
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KKTKolbeConfigEntry,
+    entry: ConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the button entities of each device of the entry."""
+    await async_setup_device_entities(entry, async_add_entities, partial(_async_setup_device, hass))
+
+
+async def _async_setup_device(
+    hass: HomeAssistant,
+    entry: DeviceContext,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Set up the reconnect button for devices with a local connection."""
@@ -47,7 +59,7 @@ class KKTKolbeReconnectButton(CoordinatorEntity[KKTCoordinator], ButtonEntity):
     _attr_translation_key = "reconnect"
     _attr_entity_category = EntityCategory.CONFIG
 
-    def __init__(self, entry: KKTKolbeConfigEntry) -> None:
+    def __init__(self, entry: DeviceContext) -> None:
         """Initialize the button."""
         super().__init__(entry.runtime_data.coordinator)
         device_id = entry.data.get("device_id", "unknown")

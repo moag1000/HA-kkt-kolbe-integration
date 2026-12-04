@@ -7,9 +7,10 @@ from types import MappingProxyType
 from typing import Any
 
 import probatio as vol
-from homeassistant.config_entries import SOURCE_USER
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.config_entries import ConfigSubentry
+from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import CONF_IP_ADDRESS
 from homeassistant.helpers import selector
 
@@ -18,12 +19,13 @@ from ..const import CONF_SMARTLIFE_TOKEN_INFO
 from ..const import CONF_SMARTLIFE_USER_CODE
 from ..const import DOMAIN
 from ..const import ENTRY_TYPE_ACCOUNT
-from ..const import ENTRY_TYPE_DEVICE
 from ..const import QR_LOGIN_TIMEOUT
 from ..const import SETUP_MODE_SMARTLIFE
 from ..const import SMARTLIFE_SCHEMA
 from ..const import TUYA_HA_SCHEMA
 from ..const import TUYA_SMART_SCHEMA
+from ..device_context import SUBENTRY_OPTIONS
+from ..device_context import SUBENTRY_TYPE_DEVICE
 from ..discovery import get_discovered_devices
 from ..helpers.device_detection import friendly_type_for
 from ..helpers.device_detection import is_kkt_device
@@ -65,6 +67,106 @@ async def async_find_smartlife_ip(device_id: str) -> str | None:
         _LOGGER.debug("Active discovery scan failed: %s", err)
         return None
     return (fresh.get(device_id) or {}).get("ip")
+
+
+def kkt_cloud_devices(devices: list[Any]) -> list[Any]:
+    """The KKT Kolbe devices of a SmartLife account, with model and name set."""
+    found = []
+    for device in devices:
+        is_kkt, device_type = is_kkt_device(device)
+        if is_kkt:
+            device.kkt_device_type = device_type
+            device.kkt_product_name = friendly_type_for(device_type or "", device.product_name or "KKT Kolbe Device")
+            found.append(device)
+    return found
+
+
+def device_choice_schema(devices: list[Any], configured: set[str]) -> tuple[vol.Schema, int] | None:
+    """Selection of the account's devices that are not configured yet, and their number.
+
+    None when every device is configured already.
+    """
+    options = [
+        selector.SelectOptionDict(
+            value=device.device_id,
+            label=f"{device.name} ({device.kkt_product_name}, {device.ip or '?'})",
+        )
+        for device in devices
+        if device.device_id not in configured
+    ]
+    if not options:
+        return None
+    schema = vol.Schema(
+        {
+            vol.Required("selected_devices"): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.LIST)
+            ),
+        }
+    )
+    return schema, len(options)
+
+
+def device_type_schema() -> vol.Schema:
+    """Model selection for a KKT device that is not in the device list yet."""
+    return vol.Schema(
+        {
+            vol.Required("device_type"): device_type_selector(
+                extra=[{"value": "not_supported", "label": "not_supported"}]
+            )
+        }
+    )
+
+
+def device_type_placeholders(device: Any) -> dict[str, str]:
+    return {
+        "device_name": device.name,
+        "product_name": device.product_name or "?",
+        "product_id": device.product_id or "?",
+        "category": device.category or "?",
+    }
+
+
+def apply_device_type(device: Any, selected: str) -> None:
+    """Store the model the user chose for a device of an unknown model."""
+    device.kkt_device_type = selected
+    device.kkt_product_name = friendly_type_for(selected, device.product_name or selected)
+    _LOGGER.info(
+        "Model %s chosen for product_id %s (%s); please report it so it can be detected",
+        selected,
+        device.product_id,
+        device.product_name,
+    )
+
+
+def device_subentry(device: Any, local_ip: str | None) -> ConfigSubentryData:
+    """Subentry of a SmartLife account for one of its devices."""
+    device_type = device.kkt_device_type or "default_hood"
+    data: dict[str, Any] = {
+        "setup_mode": SETUP_MODE_SMARTLIFE,
+        "device_id": device.device_id,
+        "device_name": device.name,
+        "local_key": device.local_key or "",
+        "category": device.category,
+        "product_id": device.product_id,
+        "product_name": device.kkt_device_type or device.product_id,
+        "device_type": device_type,
+        "icon_url": getattr(device, "icon", None),
+        SUBENTRY_OPTIONS: dict(DEFAULT_DEVICE_OPTIONS),
+    }
+    if local_ip:
+        data[CONF_IP_ADDRESS] = local_ip
+    else:
+        _LOGGER.warning(
+            "No LAN address found for %s; cloud control works, local control needs the address "
+            "(Reconfigure > Connection)",
+            device.device_id[:8],
+        )
+    return ConfigSubentryData(
+        data=data,
+        subentry_type=SUBENTRY_TYPE_DEVICE,
+        title=friendly_type_for(device_type, device.kkt_product_name or "KKT Kolbe Device"),
+        unique_id=device.device_id,
+    )
 
 
 class SmartLifeSteps(KKTFlowBase):
@@ -286,39 +388,17 @@ class SmartLifeSteps(KKTFlowBase):
             except KKTConnectionError as err:
                 _LOGGER.warning("SmartLife device list failed: %s", err)
                 return self.async_abort(reason="cannot_connect")
-            for device in all_devices:
-                is_kkt, device_type = is_kkt_device(device)
-                if is_kkt:
-                    device.kkt_device_type = device_type
-                    device.kkt_product_name = friendly_type_for(
-                        device_type or "", device.product_name or "KKT Kolbe Device"
-                    )
-                    self._smartlife_devices.append(device)
+            self._smartlife_devices = kkt_cloud_devices(all_devices)
             if not self._smartlife_devices:
                 return self.async_abort(reason="no_kkt_devices_found")
 
-        configured = configured_device_ids(self.hass)
-        options = [
-            selector.SelectOptionDict(
-                value=device.device_id,
-                label=f"{device.name} ({device.kkt_product_name}, {device.ip or '?'})",
-            )
-            for device in self._smartlife_devices
-            if device.device_id not in configured
-        ]
-        if not options:
+        choice = device_choice_schema(self._smartlife_devices, configured_device_ids(self.hass))
+        if choice is None:
             return self.async_abort(reason="all_devices_configured")
-
         return self.async_show_form(
             step_id="smartlife_select_devices",
-            data_schema=vol.Schema(
-                {
-                    vol.Required("selected_devices"): selector.SelectSelector(
-                        selector.SelectSelectorConfig(options=options, mode=selector.SelectSelectorMode.LIST)
-                    ),
-                }
-            ),
-            description_placeholders={"kkt_device_count": str(len(options))},
+            data_schema=choice[0],
+            description_placeholders={"kkt_device_count": str(choice[1])},
         )
 
     async def async_step_smartlife_select_device_type(
@@ -337,31 +417,13 @@ class SmartLifeSteps(KKTFlowBase):
                 if not self._smartlife_selected_devices:
                     return self.async_abort(reason="device_not_supported")
             else:
-                device.kkt_device_type = selected
-                device.kkt_product_name = friendly_type_for(selected, device.product_name or selected)
-                _LOGGER.info(
-                    "Model %s chosen for product_id %s (%s); please report it so it can be detected",
-                    selected,
-                    device.product_id,
-                    device.product_name,
-                )
+                apply_device_type(device, selected)
             return await self.async_step_smartlife_select_device_type()
 
         return self.async_show_form(
             step_id="smartlife_select_device_type",
-            data_schema=vol.Schema(
-                {
-                    vol.Required("device_type"): device_type_selector(
-                        extra=[{"value": "not_supported", "label": "not_supported"}]
-                    )
-                }
-            ),
-            description_placeholders={
-                "device_name": device.name,
-                "product_name": device.product_name or "?",
-                "product_id": device.product_id or "?",
-                "category": device.category or "?",
-            },
+            data_schema=device_type_schema(),
+            description_placeholders=device_type_placeholders(device),
         )
 
     async def async_step_smartlife_find_ip(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -383,59 +445,43 @@ class SmartLifeSteps(KKTFlowBase):
         return next((d for d in self._smartlife_devices if d.device_id == device_id), None)
 
     async def async_step_smartlife_create(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Create (or update) the account entry and the device entry."""
+        """Add the device to its account (creating the account entry if needed)."""
         device = self._smartlife_selected_device()
         if device is None or self._smartlife_client is None or self._smartlife_auth_result is None:
             return self.async_abort(reason="smartlife_not_authenticated")
+        if device.device_id in configured_device_ids(self.hass):
+            return self.async_abort(reason="already_configured")
 
-        await self.async_set_unique_id(device.device_id)
-        self._abort_if_unique_id_configured()
-
-        parent_entry_id = await self._async_account_entry_id()
-        device_type = device.kkt_device_type or "default_hood"
-        data: dict[str, Any] = {
-            "entry_type": ENTRY_TYPE_DEVICE,
-            "setup_mode": SETUP_MODE_SMARTLIFE,
-            "parent_entry_id": parent_entry_id,
-            "device_id": device.device_id,
-            "device_name": device.name,
-            "local_key": device.local_key or "",
-            "category": device.category,
-            "product_id": device.product_id,
-            "product_name": device.kkt_device_type or device.product_id,
-            "device_type": device_type,
-            "icon_url": getattr(device, "icon", None),
-        }
-        if local_ip := self._device_info.get("ip"):
-            data[CONF_IP_ADDRESS] = local_ip
-        else:
-            _LOGGER.warning(
-                "No LAN address found for %s; cloud control works, local control needs the address "
-                "under Reconfigure > Connection",
-                device.device_id[:8],
-            )
-        return self.async_create_entry(
-            title=friendly_type_for(device_type, device.kkt_product_name or "KKT Kolbe Device"),
-            data=data,
-            options=dict(DEFAULT_DEVICE_OPTIONS),
-        )
-
-    async def _async_account_entry_id(self) -> str:
-        """Return the account entry of the logged-in user, creating it if needed."""
-        token_info = self._smartlife_client.get_token_info_for_storage() if self._smartlife_client else {}
+        subentry = device_subentry(device, self._device_info.get("ip"))
+        token_info = self._smartlife_client.get_token_info_for_storage()
         account_unique_id = f"smartlife_account_{self._smartlife_auth_result.user_id}"
-        for entry in self.hass.config_entries.async_entries(DOMAIN):
-            if entry.unique_id == account_unique_id:
-                self.hass.config_entries.async_update_entry(
-                    entry, data={**entry.data, CONF_SMARTLIFE_TOKEN_INFO: token_info}
-                )
-                return entry.entry_id
 
-        account_entry = ConfigEntry(
-            version=self.VERSION,
-            minor_version=self.MINOR_VERSION,
-            domain=DOMAIN,
-            title=f"SmartLife Account ({(self._smartlife_user_code or '')[:8]}...)",
+        account = next(
+            (entry for entry in self.hass.config_entries.async_entries(DOMAIN) if entry.unique_id == account_unique_id),
+            None,
+        )
+        if account is not None:
+            # The account entry reloads itself when a subentry is added
+            self.hass.config_entries.async_update_entry(
+                account, data={**account.data, CONF_SMARTLIFE_TOKEN_INFO: token_info}
+            )
+            self.hass.config_entries.async_add_subentry(
+                account,
+                ConfigSubentry(
+                    data=MappingProxyType(dict(subentry["data"])),
+                    subentry_type=subentry["subentry_type"],
+                    title=subentry["title"],
+                    unique_id=subentry["unique_id"],
+                ),
+            )
+            return self.async_abort(
+                reason="device_added_to_account",
+                description_placeholders={"device_name": subentry["title"], "account": account.title},
+            )
+
+        await self.async_set_unique_id(account_unique_id)
+        return self.async_create_entry(
+            title=f"SmartLife ({(self._smartlife_user_code or '')[:8]}...)",
             data={
                 "entry_type": ENTRY_TYPE_ACCOUNT,
                 "setup_mode": SETUP_MODE_SMARTLIFE,
@@ -443,11 +489,5 @@ class SmartLifeSteps(KKTFlowBase):
                 CONF_SMARTLIFE_APP_SCHEMA: self._smartlife_app_schema,
                 CONF_SMARTLIFE_TOKEN_INFO: token_info,
             },
-            source=SOURCE_USER,
-            options={},
-            unique_id=account_unique_id,
-            discovery_keys=MappingProxyType({}),
-            subentries_data={},
+            subentries=[subentry],
         )
-        await self.hass.config_entries.async_add(account_entry)
-        return account_entry.entry_id

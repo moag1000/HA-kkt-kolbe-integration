@@ -24,6 +24,7 @@ from .api import TuyaCloudClient
 from .api import TuyaDeviceNotFoundError
 from .api import TuyaRateLimitError
 from .coordinator import DeviceState
+from .device_context import DeviceContext
 from .exceptions import KKTAuthenticationError
 from .exceptions import KKTConnectionError
 from .exceptions import KKTRateLimitError
@@ -91,7 +92,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         smartlife_client: TuyaSharingClient | None = None,
         update_interval: timedelta = timedelta(seconds=30),
         prefer_local: bool = True,
-        entry: ConfigEntry | None = None,
+        entry: ConfigEntry | DeviceContext | None = None,
         device_type: str | None = None,
     ):
         """Initialize the hybrid coordinator.
@@ -104,7 +105,8 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
             smartlife_client: TuyaSharingClient for SmartLife cloud fallback
             update_interval: How often to poll for updates
             prefer_local: Whether to prefer local communication over cloud
-            entry: Config entry reference
+            entry: The device (DeviceContext; a ConfigEntry stands for a
+                standalone device entry)
             device_type: Device type key from KNOWN_DEVICES
         """
         self.device_id = device_id
@@ -112,7 +114,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         self.api_client = api_client
         self.smartlife_client = smartlife_client
         self.prefer_local = prefer_local
-        self.config_entry = entry
+        self.device_context = entry if isinstance(entry, DeviceContext) or entry is None else DeviceContext(entry)
         self.device_type = device_type
 
         # Communication mode tracking
@@ -161,7 +163,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         super().__init__(
             hass,
             _LOGGER,
-            config_entry=entry,
+            config_entry=self.device_context.config_entry if self.device_context else None,
             name=f"KKT Kolbe {device_id[:8]} Hybrid",
             update_interval=update_interval,
             # Prevent unnecessary state writes when data hasn't changed
@@ -1054,7 +1056,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
             throttle window is still active, the device wasn't found in the
             cloud, or the cloud key matches what we already have.
         """
-        if not self.smartlife_client or not self.local_device or not self.config_entry:
+        if not self.smartlife_client or not self.local_device or not self.device_context:
             return False
 
         now = datetime.now()
@@ -1113,7 +1115,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         )
 
         # Persist the fresh key in the config entry so it survives restarts.
-        new_data = entry_data_with_local_key(self.config_entry.data, fresh_key)
+        new_data = entry_data_with_local_key(self.device_context.data, fresh_key)
         # Pick up any IP refresh from the same SmartLife response while we have it.
         fresh_ip = getattr(sl_device, "ip", None)
         if fresh_ip:
@@ -1131,7 +1133,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
                     )
             except ValueError:
                 pass
-        self.hass.config_entries.async_update_entry(self.config_entry, data=new_data)
+        self.device_context.async_update_data(self.hass, new_data)
 
         # Force a clean reconnect with the new key on the next status call.
         await self.local_device.async_disconnect()
