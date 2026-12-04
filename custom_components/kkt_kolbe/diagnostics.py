@@ -7,9 +7,14 @@ from typing import TYPE_CHECKING
 from typing import Any
 
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 
+from .const import DOMAIN
 from .const import VERSION
 from .coordinator import KKTKolbeUpdateCoordinator
+from .device_context import DeviceContext
+from .device_context import device_contexts
+from .device_context import is_account_entry
 from .hybrid_coordinator import KKTKolbeHybridCoordinator
 
 if TYPE_CHECKING:
@@ -66,8 +71,53 @@ def _iso(value: Any) -> Any:
     return value.isoformat() if isinstance(value, datetime) else value
 
 
+def _integration_diagnostics(entry: KKTKolbeConfigEntry) -> dict[str, Any]:
+    return {
+        "version": VERSION,
+        "domain": entry.domain,
+        "ha_minimum_version": "2025.12.0",
+    }
+
+
+def _entry_diagnostics(entry: KKTKolbeConfigEntry) -> dict[str, Any]:
+    return {
+        "title": entry.title,
+        "version": entry.version,
+        "unique_id": entry.unique_id,
+        "domain": entry.domain,
+    }
+
+
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: KKTKolbeConfigEntry) -> dict[str, Any]:
-    """Return diagnostics for a config entry."""
+    """Return diagnostics for a config entry (every device of a SmartLife account)."""
+    if not is_account_entry(entry):
+        return _device_diagnostics(DeviceContext(entry))
+    return {
+        "integration": _integration_diagnostics(entry),
+        "entry": {**_entry_diagnostics(entry), "account": True},
+        "devices": [_device_diagnostics(device) for device in device_contexts(entry)],
+    }
+
+
+async def async_get_device_diagnostics(
+    hass: HomeAssistant, entry: KKTKolbeConfigEntry, device_entry: dr.DeviceEntry
+) -> dict[str, Any]:
+    """Return diagnostics for one device (download button on the device page)."""
+    tuya_ids = {identifier for domain, identifier in device_entry.identifiers if domain == DOMAIN}
+    for device in device_contexts(entry):
+        if device.device_id in tuya_ids:
+            return _device_diagnostics(device)
+    return await async_get_config_entry_diagnostics(hass, entry)
+
+
+def _device_diagnostics(entry: DeviceContext) -> dict[str, Any]:
+    """Return diagnostics for one configured device."""
+    if not entry.loaded:
+        return {
+            "integration": _integration_diagnostics(entry.config_entry),
+            "entry": {**_entry_diagnostics(entry.config_entry), "device_title": entry.title},
+            "loaded": False,
+        }
     runtime_data = entry.runtime_data
 
     # Get coordinator data from runtime_data
@@ -77,17 +127,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: KKTKolb
 
     # Build diagnostics data
     diagnostics_data: dict[str, Any] = {
-        "integration": {
-            "version": VERSION,
-            "domain": entry.domain,
-            "ha_minimum_version": "2025.12.0",
-        },
-        "entry": {
-            "title": entry.title,
-            "version": entry.version,
-            "unique_id": entry.unique_id,
-            "domain": entry.domain,
-        },
+        "integration": _integration_diagnostics(entry.config_entry),
+        "entry": {**_entry_diagnostics(entry.config_entry), "device_title": entry.title},
         "config": {
             "integration_mode": runtime_data.integration_mode,
             "product_name": runtime_data.product_name,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from functools import partial
 from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
@@ -22,10 +22,9 @@ from .bitfield_utils import get_zone_value_from_coordinator
 from .const import DOMAIN
 from .const import MANUFACTURER
 from .data import KKTCoordinator
+from .device_context import DeviceContext
+from .device_context import async_setup_device_entities
 from .device_types import get_device_entities
-
-if TYPE_CHECKING:
-    from .data import KKTKolbeConfigEntry
 
 # Limit parallel updates - 0 means unlimited (coordinator-based entities)
 PARALLEL_UPDATES = 0
@@ -35,7 +34,16 @@ _LOGGER = logging.getLogger(__name__)
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: KKTKolbeConfigEntry,
+    entry: ConfigEntry,
+    async_add_entities: AddEntitiesCallback,
+) -> None:
+    """Set up the binary sensor entities of each device of the entry."""
+    await async_setup_device_entities(entry, async_add_entities, partial(_async_setup_device, hass))
+
+
+async def _async_setup_device(
+    hass: HomeAssistant,
+    entry: DeviceContext,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up KKT Kolbe binary sensor entities."""
@@ -82,7 +90,7 @@ class KKTKolbeBinarySensor(KKTBaseEntity, BinarySensorEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the binary sensor."""
@@ -139,7 +147,7 @@ class KKTKolbeZoneBinarySensor(KKTZoneBaseEntity, BinarySensorEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
     ) -> None:
         """Initialize the zone binary sensor."""
@@ -203,7 +211,7 @@ class KKTKolbeConnectionSensor(CoordinatorEntity["KKTCoordinator"], BinarySensor
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: KKTKolbeConfigEntry,
+        entry: DeviceContext,
     ) -> None:
         """Initialize the connection sensor."""
         super().__init__(coordinator)
@@ -275,7 +283,7 @@ class KKTKolbeAPIStatusSensor(CoordinatorEntity["KKTCoordinator"], BinarySensorE
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: KKTKolbeConfigEntry,
+        entry: DeviceContext,
     ) -> None:
         """Initialize the API status sensor."""
         super().__init__(coordinator)

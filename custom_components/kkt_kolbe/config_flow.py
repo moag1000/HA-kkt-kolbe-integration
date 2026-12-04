@@ -7,6 +7,7 @@ The steps are grouped by setup path in the flows package:
 - flows/iot.py: Tuya IoT Platform (developer account)
 - flows/manage.py: reauthentication and reconfiguration
 - flows/options.py: options of a device entry
+- flows/subentry.py: devices of a SmartLife account (subentries)
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.config_entries import ConfigFlowResult
+from homeassistant.config_entries import ConfigSubentryFlow
 from homeassistant.config_entries import OptionsFlow
 from homeassistant.core import callback
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
@@ -23,12 +25,14 @@ from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 from .api_manager import GlobalAPIManager
 from .const import DOMAIN
 from .const import ENTRY_TYPE_ACCOUNT
+from .device_context import SUBENTRY_TYPE_DEVICE
 from .device_types import KNOWN_DEVICES
 from .flows.common import URL_PLACEHOLDERS
 from .flows.iot import IoTPlatformSteps
 from .flows.local import LocalSetupSteps
 from .flows.manage import ManageEntrySteps
 from .flows.options import KKTKolbeOptionsFlow
+from .flows.subentry import DeviceSubentryFlow
 from .helpers.device_detection import detect_device_type_from_api
 from .helpers.device_detection import detect_device_type_from_device_id
 from .helpers.device_detection import friendly_type_for
@@ -56,8 +60,9 @@ def _zeroconf_info_as_dict(discovery_info: ZeroconfServiceInfo | dict[str, Any])
 class KKTKolbeConfigFlow(ManageEntrySteps, LocalSetupSteps, IoTPlatformSteps, domain=DOMAIN):
     """Handle a config flow for KKT Kolbe."""
 
-    VERSION = 2
-    MINOR_VERSION = 2
+    # 3: devices of a SmartLife account are subentries of the account entry
+    VERSION = 3
+    MINOR_VERSION = 1
 
     @staticmethod
     @callback
@@ -70,6 +75,14 @@ class KKTKolbeConfigFlow(ManageEntrySteps, LocalSetupSteps, IoTPlatformSteps, do
     def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
         """Only device entries have options; an account entry is just a login."""
         return config_entry.data.get("entry_type") != ENTRY_TYPE_ACCOUNT
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        """A SmartLife account holds its devices as subentries."""
+        if config_entry.data.get("entry_type") == ENTRY_TYPE_ACCOUNT:
+            return {SUBENTRY_TYPE_DEVICE: DeviceSubentryFlow}
+        return {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Choose how to add the device."""

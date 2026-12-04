@@ -18,8 +18,12 @@ from .flow_translations import COMPONENT
 from .flow_translations import placeholders
 from .flow_translations import translations
 
-FLOW_FILES = [COMPONENT / "config_flow.py", *sorted((COMPONENT / "flows").glob("*.py"))]
-SECTIONS = ("config", "options", "selector", "issues", "exceptions", "entity")
+SUBENTRY_FLOW = COMPONENT / "flows" / "subentry.py"
+FLOW_FILES = [
+    COMPONENT / "config_flow.py",
+    *sorted(path for path in (COMPONENT / "flows").glob("*.py") if path != SUBENTRY_FLOW),
+]
+SECTIONS = ("config", "config_subentries", "options", "selector", "issues", "exceptions", "entity")
 
 
 def _flow_source() -> str:
@@ -38,7 +42,7 @@ def test_en_matches_strings() -> None:
     """translations/en.json is the copy of strings.json Home Assistant loads."""
     strings = translations("strings.json")
     english = translations("translations/en.json")
-    for section in ("config", "options", "selector"):
+    for section in ("config", "config_subentries", "options", "selector"):
         assert english[section] == strings[section], section
 
 
@@ -154,7 +158,7 @@ _RE_HTML = re.compile(r"<[a-z/][^>]*>", re.IGNORECASE)
 
 
 @pytest.mark.parametrize("file", ["strings.json", "translations/en.json", "translations/de.json"])
-@pytest.mark.parametrize("section", ["config", "options", "selector"])
+@pytest.mark.parametrize("section", ["config", "config_subentries", "options", "selector"])
 def test_strings_follow_hassfest_rules(file: str, section: str) -> None:
     for path, text in _strings(translations(file)[section]):
         where = f"{file} {section}.{'.'.join(path)}"
@@ -165,8 +169,32 @@ def test_strings_follow_hassfest_rules(file: str, section: str) -> None:
         assert all(name.isidentifier() for name in placeholders(text)), where
         # Step, field, error and option keys are slugs (field names may be any string)
         keys = [key for i, key in enumerate(path) if i == 0 or path[i - 1] not in ("data", "data_description")]
+        if section == "config_subentries":
+            keys = keys[1:]  # the subentry type
         for key in keys:
             assert _RE_TRANSLATION_KEY.match(key), f"{where}: key {key}"
-    for step in translations(file).get(section, {}).get("step", {}).values():
-        for key in step.get("data_description", {}):
-            assert key in step.get("data", {}), f"{file}: data_description {key} is not in data"
+    flows = translations(file).get(section, {})
+    for flow in flows.values() if section == "config_subentries" else [flows]:
+        for step in flow.get("step", {}).values():
+            for key in step.get("data_description", {}):
+                assert key in step.get("data", {}), f"{file}: data_description {key} is not in data"
+
+
+def test_device_subentry_flow_is_translated() -> None:
+    """Steps, menus, progress texts, aborts and errors of the subentry flow of an account."""
+    source = SUBENTRY_FLOW.read_text(encoding="utf-8")
+    device = translations("strings.json")["config_subentries"]["device"]
+    steps = set(re.findall(r'(?<!\w)step_id="(\w+)"', source))
+    steps |= {step for step, _ in re.findall(r'_async_progress\(\s*"(\w+)",\s*"(\w+)"', source)}
+    assert steps
+    assert steps == set(device["step"])
+    assert all(f"async_step_{step}(" in source for step in steps)
+    for step_id, options in re.findall(r'step_id="(\w+)",\s*menu_options=\[([^\]]*)\]', source):
+        for option in re.findall(r'"(\w+)"', options):
+            assert f"async_step_{option}(" in source, option
+            assert option in device["step"][step_id]["menu_options"], option
+    actions = {action for _, action in re.findall(r'_async_progress\(\s*"(\w+)",\s*"(\w+)"', source)}
+    assert actions <= set(device["progress"])
+    assert set(re.findall(r'reason="(\w+)"', source)) <= set(device["abort"])
+    assert set(re.findall(r'errors\[[^\]]+\] = "(\w+)"', source)) <= set(device["error"])
+    assert device["initiate_flow"]["user"]

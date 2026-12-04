@@ -12,7 +12,6 @@ from homeassistant.components.light import ATTR_BRIGHTNESS
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.number import DOMAIN as NUMBER_DOMAIN
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_AREA_ID
 from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.const import ATTR_ENTITY_ID
@@ -42,6 +41,8 @@ from .const import CATEGORY_COOKTOP
 from .const import CATEGORY_HOOD
 from .const import DOMAIN
 from .data import KKTCoordinator
+from .device_context import DeviceContext
+from .device_context import all_loaded_device_contexts
 from .device_types import get_device_entities
 from .exceptions import KKTServiceError
 from .helpers.local_key import entry_data_with_local_key
@@ -60,17 +61,13 @@ def _validation_error(key: str, **placeholders: str) -> ServiceValidationError:
     )
 
 
-def _loaded_device_entries(hass: HomeAssistant) -> list[ConfigEntry]:
-    """Return loaded KKT Kolbe device entries (account entries excluded).
+def _loaded_device_entries(hass: HomeAssistant) -> list[DeviceContext]:
+    """Return the set-up KKT Kolbe devices (standalone entries and account subentries).
 
-    Replaces the former ``hass.data[DOMAIN]`` registry: everything a service
-    needs lives on ``entry.runtime_data`` (KKTKolbeRuntimeData).
+    Everything a service needs lives on ``device.runtime_data``
+    (KKTKolbeRuntimeData).
     """
-    return [
-        entry
-        for entry in hass.config_entries.async_loaded_entries(DOMAIN)
-        if getattr(getattr(entry, "runtime_data", None), "coordinator", None) is not None
-    ]
+    return all_loaded_device_contexts(hass)
 
 
 # Service names
@@ -208,31 +205,54 @@ def _has_target(call: ServiceCall) -> bool:
     return any(call.data.get(key) not in (None, [], ENTITY_MATCH_NONE) for key in _TARGET_KEYS)
 
 
-async def _async_target_entries(hass: HomeAssistant, call: ServiceCall) -> list[ConfigEntry]:
-    """Return the loaded device entries an action call selects.
+async def _async_target_entries(hass: HomeAssistant, call: ServiceCall) -> list[DeviceContext]:
+    """Return the set-up devices an action call selects.
 
-    No target and no ``entry_id`` selects all devices. ``device_id`` also
-    accepts the Tuya device id, which older automations pass.
+    No target and no ``entry_id`` selects all devices. A target selects the
+    devices its entities and devices belong to (one device of a SmartLife
+    account, not the whole account). ``device_id`` also accepts the Tuya
+    device id, which older automations pass, and ``entry_id`` the key of a
+    device (its former config entry id after the migration to subentries).
     """
-    entries = _loaded_device_entries(hass)
+    devices = _loaded_device_entries(hass)
     entry_id = call.data.get("entry_id")
     if not _has_target(call) and not entry_id:
-        return entries
+        return devices
 
-    selected: set[str] = {entry_id} if entry_id else set()
+    selected: set[DeviceContext] = set()
+    if entry_id:
+        selected |= {device for device in devices if entry_id in (device.entry_id, device.config_entry.entry_id)}
     if _has_target(call):
-        selected |= await service_helper.async_extract_config_entry_ids(call)
         device_registry = dr.async_get(hass)
-        tuya_ids = {
+        entity_registry = er.async_get(hass)
+        referenced = target_helpers.async_extract_referenced_entity_ids(hass, target_helpers.TargetSelection(call.data))
+        tuya_ids: set[str] = {
             device_id
             for device_id in call.data.get(ATTR_DEVICE_ID) or []
             if device_id != ENTITY_MATCH_NONE and device_registry.async_get(device_id) is None
         }
-        selected |= {entry.entry_id for entry in entries if entry.data.get("device_id") in tuya_ids}
-    return [entry for entry in entries if entry.entry_id in selected]
+        locations: set[tuple[str, str | None]] = set()
+        registry_device_ids = set(referenced.referenced_devices)
+        for entity_id in referenced.referenced | referenced.indirectly_referenced:
+            registry_entry = entity_registry.async_get(entity_id)
+            if registry_entry is None or registry_entry.platform != DOMAIN:
+                continue
+            if registry_entry.device_id:
+                registry_device_ids.add(registry_entry.device_id)
+            elif registry_entry.config_entry_id:
+                locations.add((registry_entry.config_entry_id, registry_entry.config_subentry_id))
+        for registry_device_id in registry_device_ids:
+            if (registry_device := device_registry.async_get(registry_device_id)) is not None:
+                tuya_ids |= {identifier for domain, identifier in registry_device.identifiers if domain == DOMAIN}
+        selected |= {
+            device
+            for device in devices
+            if device.device_id in tuya_ids or (device.config_entry.entry_id, device.subentry_id) in locations
+        }
+    return [device for device in devices if device in selected]
 
 
-def _profile_entities(entry: ConfigEntry, platform: str) -> list[dict[str, Any]]:
+def _profile_entities(entry: DeviceContext, platform: str) -> list[dict[str, Any]]:
     """Return the device profile's entity configs of one platform."""
     runtime_data = entry.runtime_data
     lookup_key = runtime_data.device_type
@@ -241,7 +261,7 @@ def _profile_entities(entry: ConfigEntry, platform: str) -> list[dict[str, Any]]
     return [config for config in get_device_entities(lookup_key, platform) if isinstance(config.get("dp"), int)]
 
 
-def _profile_switch_dp(entry: ConfigEntry, name: str) -> int | None:
+def _profile_switch_dp(entry: DeviceContext, name: str) -> int | None:
     """Return the DP of the device profile's switch with this profile name."""
     for config in _profile_entities(entry, SWITCH_DOMAIN):
         if config.get("name") == name:
@@ -250,7 +270,7 @@ def _profile_switch_dp(entry: ConfigEntry, name: str) -> int | None:
     return None
 
 
-def _main_light_entity_id(hass: HomeAssistant, entry: ConfigEntry) -> str | None:
+def _main_light_entity_id(hass: HomeAssistant, entry: DeviceContext) -> str | None:
     """Return the entity of the profile's first light (the main hood light, DP 4)."""
     lights = _profile_entities(entry, LIGHT_DOMAIN)
     if not lights:
@@ -270,24 +290,27 @@ async def _async_hood_light_targets(hass: HomeAssistant, call: ServiceCall) -> l
     if not _has_target(call):
         raise _validation_error("target_required", action=SERVICE_SET_HOOD_LIGHTING)
     entity_registry = er.async_get(hass)
+    device_registry = dr.async_get(hass)
     lights: list[str] = []
-    entries_with_light: set[str] = set()
+    devices_with_light: set[str] = set()
     selection = target_helpers.TargetSelection(call.data)
     for entity_id in target_helpers.async_extract_referenced_entity_ids(hass, selection).referenced:
         registry_entry = entity_registry.async_get(entity_id)
         if registry_entry is not None and registry_entry.platform == DOMAIN and registry_entry.domain == LIGHT_DOMAIN:
             lights.append(entity_id)
-            if registry_entry.config_entry_id:
-                entries_with_light.add(registry_entry.config_entry_id)
+            if registry_entry.device_id and (registry_device := device_registry.async_get(registry_entry.device_id)):
+                devices_with_light |= {
+                    identifier for domain, identifier in registry_device.identifiers if domain == DOMAIN
+                }
     for entry in await _async_target_entries(hass, call):
-        if entry.entry_id in entries_with_light or _entry_category(entry) != CATEGORY_HOOD:
+        if entry.device_id in devices_with_light or _entry_category(entry) != CATEGORY_HOOD:
             continue
         if (main_light := _main_light_entity_id(hass, entry)) is not None:
             lights.append(main_light)
     return lights
 
 
-async def _async_power_off(hass: HomeAssistant, entries: list[ConfigEntry]) -> list[str]:
+async def _async_power_off(hass: HomeAssistant, entries: list[DeviceContext]) -> list[str]:
     """Turn off the given devices; return the titles of the devices turned off.
 
     Goes through ``switch.turn_off`` on the profile's power switch, so the
@@ -299,7 +322,7 @@ async def _async_power_off(hass: HomeAssistant, entries: list[ConfigEntry]) -> l
     """
     entity_registry = er.async_get(hass)
     via_switch: dict[str, str] = {}
-    direct: list[tuple[ConfigEntry, int]] = []
+    direct: list[tuple[DeviceContext, int]] = []
     for entry in entries:
         dp = _profile_switch_dp(entry, "Power")
         if dp is None:
@@ -337,7 +360,7 @@ async def _async_power_off(hass: HomeAssistant, entries: list[ConfigEntry]) -> l
     return turned_off
 
 
-def _entry_category(entry: ConfigEntry) -> str:
+def _entry_category(entry: DeviceContext) -> str:
     """Return the device category (hood, cooktop, ...) of a device entry."""
     return str(entry.runtime_data.device_info.get("category", "unknown"))
 
@@ -442,9 +465,9 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 }
                 continue
 
-            hass.config_entries.async_update_entry(entry, data=entry_data_with_local_key(entry.data, local_key))
+            entry.async_update_data(hass, entry_data_with_local_key(entry.data, local_key))
             if reload_entry:
-                await hass.config_entries.async_reload(entry.entry_id)
+                await hass.config_entries.async_reload(entry.config_entry.entry_id)
             else:
                 with contextlib.suppress(Exception):
                     await device.async_connect()
@@ -526,7 +549,7 @@ async def async_setup_services(hass: HomeAssistant) -> None:
             raise _validation_error("no_matching_devices")
 
         # Validate every target first, so nothing is reset if one is wrong
-        writes: list[tuple[ConfigEntry, int]] = []
+        writes: list[tuple[DeviceContext, int]] = []
         for entry in entries:
             dp = _profile_switch_dp(entry, "Filter Reset")
             if dp is None:

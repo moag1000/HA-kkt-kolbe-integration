@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from typing import TYPE_CHECKING
 from typing import Any
 
 import probatio as vol
@@ -11,6 +12,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.config_entries import ConfigFlow
 from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.const import CONF_IP_ADDRESS
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import selector
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
@@ -121,52 +123,42 @@ def api_device_info(device: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-class KKTFlowBase(ConfigFlow):
-    """Shared state of all KKT Kolbe config flow steps.
+async def async_test_device_connection(ip_address: str, device_id: str, local_key: str) -> bool:
+    """Try a local connection with the given key."""
+    from ..tuya_device import KKTKolbeTuyaDevice
 
-    The steps live in mixins (flows/local.py, flows/iot.py, flows/smartlife.py,
-    flows/manage.py); the class registered with Home Assistant combines them
-    in config_flow.py.
+    try:
+        device = KKTKolbeTuyaDevice(device_id, ip_address, local_key)
+        return bool(await device.async_test_connection())
+    except Exception as exc:  # any failure means "cannot connect"
+        _LOGGER.debug("Connection test failed: %s", exc)
+        return False
+
+
+class ProgressSteps[ResultT]:
+    """Background work shown with async_show_progress.
+
+    Shared by the config flow and the subentry flow of an account.
     """
 
-    def __init__(self) -> None:
-        """Initialize the flow state."""
-        # Device being added: device_id, ip, name, device_type, product_name, ...
-        self._device_info: dict[str, Any] = {}
-        self._local_key: str | None = None
-        # Background work shown with async_show_progress
-        self._progress_task: asyncio.Task[Any] | None = None
-        # Local and smart discovery results
-        self._discovery_data: dict[str, dict[str, Any]] = {}
-        self._smart_discovery_results: dict[str, Any] = {}
-        # Tuya IoT Platform
-        self._api_info: dict[str, str] = {}
-        self._discovered_devices: dict[str, dict[str, Any]] = {}
-        # SmartLife / Tuya Smart
-        self._smartlife_client: Any | None = None
-        self._smartlife_user_code: str | None = None
-        self._smartlife_app_schema: str | None = SMARTLIFE_SCHEMA
-        self._smartlife_qr_code: str | None = None
-        self._smartlife_devices: list[Any] = []
-        self._smartlife_selected_devices: list[str] = []
-        self._smartlife_auth_result: Any = None
-        self._smartlife_login_error: str | None = None
-        self._smartlife_reauth_mode = False
-        self._existing_account_entry: ConfigEntry | None = None
-        self._unknown_devices_queue: list[Any] = []
-        # Reauth / reconfigure
-        self._reauth_entry: ConfigEntry | None = None
-        self._reconfigure_entry: ConfigEntry | None = None
+    hass: HomeAssistant
+    _device_info: dict[str, Any]
+    _progress_task: asyncio.Task[Any] | None = None
+
+    if TYPE_CHECKING:
+
+        def async_show_progress(self, **kwargs: Any) -> ResultT:
+            """Provided by the flow handler."""
 
     # ------------------------------------------------------------------
     # Progress
     # ------------------------------------------------------------------
 
-    def _async_progress(self, step_id: str, action: str, coro: Any) -> ConfigFlowResult | None:
+    def _async_progress(self, step_id: str, action: str, coro: Any) -> ResultT | None:
         """Run coro as the progress task of step_id.
 
         Returns the progress form while the task runs and None once it is done;
-        the result is then in self._progress_result.
+        _async_take_progress_result() then returns the task's result.
         """
         if self._progress_task is None:
             self._progress_task = self.hass.async_create_task(coro, f"kkt_kolbe config flow {action}")
@@ -191,6 +183,42 @@ class KKTFlowBase(ConfigFlow):
         if task is None:
             return None
         return task.result()
+
+
+class KKTFlowBase(ProgressSteps[ConfigFlowResult], ConfigFlow):
+    """Shared state of all KKT Kolbe config flow steps.
+
+    The steps live in mixins (flows/local.py, flows/iot.py, flows/smartlife.py,
+    flows/manage.py); the class registered with Home Assistant combines them
+    in config_flow.py.
+    """
+
+    def __init__(self) -> None:
+        """Initialize the flow state."""
+        # Device being added: device_id, ip, name, device_type, product_name, ...
+        self._device_info: dict[str, Any] = {}
+        self._local_key: str | None = None
+        # Local and smart discovery results
+        self._discovery_data: dict[str, dict[str, Any]] = {}
+        self._smart_discovery_results: dict[str, Any] = {}
+        # Tuya IoT Platform
+        self._api_info: dict[str, str] = {}
+        self._discovered_devices: dict[str, dict[str, Any]] = {}
+        # SmartLife / Tuya Smart
+        self._smartlife_client: Any | None = None
+        self._smartlife_user_code: str | None = None
+        self._smartlife_app_schema: str | None = SMARTLIFE_SCHEMA
+        self._smartlife_qr_code: str | None = None
+        self._smartlife_devices: list[Any] = []
+        self._smartlife_selected_devices: list[str] = []
+        self._smartlife_auth_result: Any = None
+        self._smartlife_login_error: str | None = None
+        self._smartlife_reauth_mode = False
+        self._existing_account_entry: ConfigEntry | None = None
+        self._unknown_devices_queue: list[Any] = []
+        # Reauth / reconfigure
+        self._reauth_entry: ConfigEntry | None = None
+        self._reconfigure_entry: ConfigEntry | None = None
 
     # ------------------------------------------------------------------
     # Entries
@@ -258,14 +286,7 @@ class KKTFlowBase(ConfigFlow):
 
     async def _test_device_connection(self, ip_address: str, device_id: str, local_key: str) -> bool:
         """Try a local connection with the given key."""
-        from ..tuya_device import KKTKolbeTuyaDevice
-
-        try:
-            device = KKTKolbeTuyaDevice(device_id, ip_address, local_key)
-            return bool(await device.async_test_connection())
-        except Exception as exc:  # any failure means "cannot connect"
-            _LOGGER.debug("Connection test failed: %s", exc)
-            return False
+        return await async_test_device_connection(ip_address, device_id, local_key)
 
     async def _async_test_api(self, client_id: str, client_secret: str, endpoint: str) -> bool:
         """Check Tuya IoT Platform credentials."""

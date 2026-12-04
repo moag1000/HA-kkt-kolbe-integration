@@ -20,13 +20,13 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 from .data import KKTCoordinator
-from .data import KKTKolbeConfigEntry
+from .device_context import DeviceContext
 
 OFFLINE_ISSUE_AFTER = timedelta(hours=24)
 CHECK_INTERVAL = timedelta(hours=1)
 
 
-def issue_id(entry: KKTKolbeConfigEntry) -> str:
+def issue_id(entry: DeviceContext) -> str:
     """Repair issue id for an entry."""
     return f"device_offline_{entry.entry_id}"
 
@@ -34,7 +34,7 @@ def issue_id(entry: KKTKolbeConfigEntry) -> str:
 class OfflineMonitor:
     """Track how long a coordinator has been failing."""
 
-    def __init__(self, hass: HomeAssistant, entry: KKTKolbeConfigEntry, coordinator: KKTCoordinator) -> None:
+    def __init__(self, hass: HomeAssistant, entry: DeviceContext, coordinator: KKTCoordinator) -> None:
         """Initialize the monitor."""
         self._hass = hass
         self._entry = entry
@@ -82,6 +82,6 @@ class OfflineMonitor:
 
 
 @callback
-def async_remove_issue(hass: HomeAssistant, entry: KKTKolbeConfigEntry) -> None:
+def async_remove_issue(hass: HomeAssistant, entry: DeviceContext) -> None:
     """Drop the issue when the entry is removed."""
     ir.async_delete_issue(hass, DOMAIN, issue_id(entry))

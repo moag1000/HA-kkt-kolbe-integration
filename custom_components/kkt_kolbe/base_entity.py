@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -21,6 +20,7 @@ from homeassistant.util import slugify
 from .const import DOMAIN
 from .coordinator import DeviceState
 from .data import KKTCoordinator
+from .device_context import DeviceContext
 from .pending_writes import PendingWrites
 from .pending_writes import effective_dps
 from .pending_writes import pending_writes_for
@@ -76,7 +76,7 @@ class KKTBaseEntity(CoordinatorEntity["KKTCoordinator"]):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
         platform: str,
         zone: int | None = None,
@@ -480,7 +480,7 @@ class KKTZoneBaseEntity(KKTBaseEntity):
     def __init__(
         self,
         coordinator: KKTCoordinator,
-        entry: ConfigEntry,
+        entry: DeviceContext,
         config: dict[str, Any],
         platform: str,
     ) -> None:

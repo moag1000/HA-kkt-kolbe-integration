@@ -65,7 +65,7 @@
       },
       "smartlife_select_devices": {
         "title": "Choose device",
-        "description": "{kkt_device_count} KKT Kolbe device(s) of the account are not added yet. Choose one; run the setup again for further devices.",
+        "description": "{kkt_device_count} KKT Kolbe device(s) of the account are not added yet. Choose one. Further devices are added with Add device on the account.",
         "data": {
           "selected_devices": "Device"
         }
@@ -273,7 +273,90 @@
       "smartlife_not_authenticated": "The SmartLife login was not completed. Start again.",
       "reauth_failed": "The entry no longer exists.",
       "reauth_successful": "Logged in again. The device is reloaded.",
-      "reconfigure_successful": "Saved. The device is reloaded."
+      "reconfigure_successful": "Saved. The device is reloaded.",
+      "device_added_to_account": "{device_name} was added to {account}."
+    }
+  },
+  "config_subentries": {
+    "device": {
+      "entry_type": "Device",
+      "initiate_flow": {
+        "user": "Add device"
+      },
+      "step": {
+        "user": {
+          "title": "Add device",
+          "description": "{kkt_device_count} KKT Kolbe device(s) of {account} are not added yet. Choose one.",
+          "data": {
+            "selected_devices": "Device"
+          }
+        },
+        "select_device_type": {
+          "title": "Choose model",
+          "description": "**{device_name}** is a KKT Kolbe device whose model is not known yet (product {product_name}, ID {product_id}, category {category}).\n\nChoose the closest model. Please also open an issue with the product ID so it can be detected.",
+          "data": {
+            "device_type": "Model"
+          }
+        },
+        "find_ip": {
+          "title": "Looking for the device"
+        },
+        "reconfigure": {
+          "title": "Reconfigure {device_name}",
+          "description": "Address: {current_ip}\nModel: {current_device_type}",
+          "menu_options": {
+            "connection": "Address and local key",
+            "device_type": "Model",
+            "device_options": "Options"
+          }
+        },
+        "connection": {
+          "title": "Address and local key",
+          "data": {
+            "ip_address": "IP address",
+            "local_key": "Local key",
+            "test_connection": "Test the connection"
+          },
+          "data_description": {
+            "local_key": "Leave empty to keep the stored key"
+          }
+        },
+        "device_type": {
+          "title": "Model",
+          "description": "The model decides which entities **{device_name}** has.",
+          "data": {
+            "device_type": "Model"
+          }
+        },
+        "device_options": {
+          "title": "Options of {device_name}",
+          "data": {
+            "enable_advanced_entities": "Advanced entities",
+            "disable_fan_auto_start": "Keep the fan off when switching on"
+          },
+          "data_description": {
+            "enable_advanced_entities": "Also create entities such as fan speed, RGB mode and filter status",
+            "disable_fan_auto_start": "Hoods only: switching on the light or the hood does not start the fan"
+          }
+        }
+      },
+      "progress": {
+        "find_ip": "Looking for the LAN address of {device_name} (up to 10 seconds)."
+      },
+      "error": {
+        "cannot_connect": "No connection to the device. Check the address and the network.",
+        "invalid_ip": "Not a valid IPv4 address.",
+        "invalid_local_key": "The local key has 16 characters."
+      },
+      "abort": {
+        "already_configured": "This device is already added.",
+        "device_not_found": "The device is no longer in the account.",
+        "device_not_supported": "Nothing was added.",
+        "cannot_connect": "No connection to the SmartLife cloud. Try again later.",
+        "no_kkt_devices_found": "The account has no KKT Kolbe device.",
+        "all_devices_configured": "All KKT Kolbe devices of the account are added already.",
+        "smartlife_not_authenticated": "The SmartLife login of the account no longer works. Log in again with Reconfigure on the account."
+      }
     }
   },
   "options": {
