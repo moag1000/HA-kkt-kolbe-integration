@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SmartLife-Geräte sind Untereinträge ihres Kontos**: Ein SmartLife-Konto ist ein einziger Eintrag, seine Geräte stehen darunter (Config Subentries). Weitere Geräte des Kontos fügst du am Konto mit „Gerät hinzufügen“ hinzu, ohne neue Anmeldung; „Neu konfigurieren“ am Gerät ändert Adresse und Local Key, Modell und Optionen. Alle Geräte eines Kontos teilen sich eine Cloud-Verbindung und eine Geräteliste, ein Gerät, das nicht startet, nimmt die anderen nicht mit. Neu anmelden am Konto aktualisiert Local Key, Geräte-ID und Adresse aller seiner Geräte. Diagnosedaten gibt es für das ganze Konto und pro Gerät.
 - **Migration bestehender SmartLife-Einträge (Version 3)**: Beim ersten Start werden die bisherigen Geräte-Einträge eines Kontos zu Untereinträgen. Geräte, Entitäts-IDs, eigene Namen, Bereiche, Verlauf und Automationen bleiben erhalten. Ein deaktivierter Geräte-Eintrag wird zu einem deaktivierten Gerät (Untereinträge lassen sich nicht deaktivieren); vom Nutzer deaktivierte Entitäten bleiben deaktiviert. Actions mit `entry_id` akzeptieren weiter die alte Eintrags-ID. Geräte ohne Konto, manuell oder über die Tuya IoT Platform eingerichtete Geräte bleiben eigene Einträge. **Vor dem Update ein Backup machen:** Nach der Migration kann keine ältere Version mehr gestartet werden.
 
+### Fixed
+
+- **Kochzonen: kein Schreiben auf Verdacht**: Ließ sich der gemeldete Zonen-Datenpunkt (z. B. DP 162, Stufen aller fünf Zonen) nicht dekodieren, wurde die neue Stufe auf ein leeres Bitfeld geschrieben und die übrigen Zonen dabei auf 0 gesetzt. Jetzt wird der Befehl wie bei einem noch nicht gemeldeten Datenpunkt mit einer Meldung abgelehnt. Werte über 255 und Zonennummern außerhalb des Bereichs führen zu einem Fehler, statt still umzubrechen (300 wurde zu 44, Zone 0 schrieb die letzte Zone).
+
 ## [4.12.0] - 2026-12-03
 
 ### Added
