@@ -13,6 +13,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SmartLife-Geräte sind Untereinträge ihres Kontos**: Ein SmartLife-Konto ist ein einziger Eintrag, seine Geräte stehen darunter (Config Subentries). Weitere Geräte des Kontos fügst du am Konto mit „Gerät hinzufügen“ hinzu, ohne neue Anmeldung; „Neu konfigurieren“ am Gerät ändert Adresse und Local Key, Modell und Optionen. Alle Geräte eines Kontos teilen sich eine Cloud-Verbindung und eine Geräteliste, ein Gerät, das nicht startet, nimmt die anderen nicht mit. Neu anmelden am Konto aktualisiert Local Key, Geräte-ID und Adresse aller seiner Geräte. Diagnosedaten gibt es für das ganze Konto und pro Gerät.
 - **Migration bestehender SmartLife-Einträge (Version 3)**: Beim ersten Start werden die bisherigen Geräte-Einträge eines Kontos zu Untereinträgen. Geräte, Entitäts-IDs, eigene Namen, Bereiche, Verlauf und Automationen bleiben erhalten. Ein deaktivierter Geräte-Eintrag wird zu einem deaktivierten Gerät (Untereinträge lassen sich nicht deaktivieren); vom Nutzer deaktivierte Entitäten bleiben deaktiviert. Actions mit `entry_id` akzeptieren weiter die alte Eintrags-ID. Geräte ohne Konto, manuell oder über die Tuya IoT Platform eingerichtete Geräte bleiben eigene Einträge. **Vor dem Update ein Backup machen:** Nach der Migration kann keine ältere Version mehr gestartet werden.
 
+### Security
+
+- **Local Key nicht mehr im Log**: Bei jedem Start schrieb die lokale Verbindung den Local Key als Hex-Wert und als Liste der Zeichencodes mit Level INFO ins Home-Assistant-Log. Damit ließ sich der Schlüssel vollständig zurückrechnen, und Logs landen oft in Issues und Foren. Jetzt gibt es nur noch eine Warnung ohne Inhalt, wenn der Schlüssel nicht 16 ASCII-Zeichen hat. **Wer ein Log mit „LOCAL_KEY ENCODING DEBUG“ geteilt hat, sollte den Local Key neu erzeugen** (Gerät in der SmartLife-App entfernen und neu hinzufügen).
+
+### Removed
+
+- Rund 360 Zeilen ungenutzter, als veraltet markierter Hilfsfunktionen in `tuya_device.py` (u. a. `set_zone_power_level`, `set_fan_speed`). Kein Code rief sie auf. Die Kochzonen-Variante hätte bei einem Base64-Datenpunkt alle anderen Zonen auf 0 gesetzt.
+
 ### Fixed
 
 - **Tuya IoT Platform: abgelaufener Token führte zu Pause statt Neuanmeldung**: Tuya meldet einen abgelaufenen oder ungültigen Token mit Code 1010, 1011 oder 1012. Die Integration hielt 1010 für falsche Zugangsdaten und 1011 für ein Rate-Limit und pausierte dann bis zu 5 Minuten. Jetzt holt sie einen neuen Token und wiederholt die Anfrage einmal. Die Token-Erneuerung wurde außerdem mit dem alten Token signiert, was Tuya als „sign invalid“ (1004) ablehnte.
