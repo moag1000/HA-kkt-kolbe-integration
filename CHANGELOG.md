@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Tuya IoT Platform: abgelaufener Token führte zu Pause statt Neuanmeldung**: Tuya meldet einen abgelaufenen oder ungültigen Token mit Code 1010, 1011 oder 1012. Die Integration hielt 1010 für falsche Zugangsdaten und 1011 für ein Rate-Limit und pausierte dann bis zu 5 Minuten. Jetzt holt sie einen neuen Token und wiederholt die Anfrage einmal. Die Token-Erneuerung wurde außerdem mit dem alten Token signiert, was Tuya als „sign invalid“ (1004) ablehnte.
+- **Tuya IoT Platform: echte Rate-Limits und Kontingent erkannt**: „Zu viele Anfragen“ (1110, 1113, 1199) startet die Pause mit wachsender Wartezeit, ein aufgebrauchtes API-Kontingent (28841004, 28841104) pausiert eine Stunde. Bei falschen Zugangsdaten oder Rate-Limit wird nicht mehr nacheinander jede ältere API-Version probiert, das kostete nur weitere Anfragen.
 - **Kochzonen: kein Schreiben auf Verdacht**: Ließ sich der gemeldete Zonen-Datenpunkt (z. B. DP 162, Stufen aller fünf Zonen) nicht dekodieren, wurde die neue Stufe auf ein leeres Bitfeld geschrieben und die übrigen Zonen dabei auf 0 gesetzt. Jetzt wird der Befehl wie bei einem noch nicht gemeldeten Datenpunkt mit einer Meldung abgelehnt. Werte über 255 und Zonennummern außerhalb des Bereichs führen zu einem Fehler, statt still umzubrechen (300 wurde zu 44, Zone 0 schrieb die letzte Zone).
 
 ## [4.12.0] - 2026-12-03

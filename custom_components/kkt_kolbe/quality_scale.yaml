@@ -150,8 +150,11 @@ rules:
     status: done
     comment: StaleDeviceTracker in device_tracker.py with 30-day auto-cleanup
   test-coverage:
-    status: done
-    comment: 15 test files covering all platforms, services, coordinator, discovery
+    status: todo
+    comment: >-
+      Rule asks for >95 % line coverage. Currently about 67 % (pytest --cov,
+      Dec 2026). Weakest: discovery.py (mDNS/UDP scan), tuya_device.py (local
+      protocol), smart_discovery.py, icon_downloader.py.
 
   # Platinum tier
   async-dependency:

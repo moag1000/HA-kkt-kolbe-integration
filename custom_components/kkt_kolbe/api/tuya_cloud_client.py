@@ -27,6 +27,44 @@ RATE_LIMIT_REQUESTS_PER_MINUTE = 15  # Conservative limit for Tuya Free tier
 RATE_LIMIT_MIN_INTERVAL = 0.5  # Minimum seconds between requests
 RATE_LIMIT_BACKOFF_BASE = 5  # Base seconds for backoff after rate limit hit
 RATE_LIMIT_BACKOFF_MAX = 300  # Max backoff (5 minutes)
+QUOTA_RETRY_AFTER = 3600  # API quota exhausted: try again in an hour
+
+# Tuya global error codes (developer.tuya.com/en/docs/iot/error-code)
+ERROR_SIGN_INVALID = 1004
+# 1010 token is expired, 1011 token invalid, 1012 token status is invalid:
+# a fresh token fixes these, they are no reason to ask for new credentials
+TOKEN_ERROR_CODES = frozenset({1010, 1011, 1012})
+# 1001 secret invalid, 1005 clientId invalid
+CREDENTIAL_ERROR_CODES = frozenset({1001, 1005})
+# 1110 concurrent request over limit, 1113 repeated request, 1199 too frequent
+RATE_LIMIT_ERROR_CODES = frozenset({1110, 1113, 1199})
+# 28841004 trial edition quota exhausted, 28841104 API quota exhausted
+QUOTA_ERROR_CODES = frozenset({28841004, 28841104})
+TOKEN_PATH = "/v1.0/token?grant_type=1"
+
+
+def _can_fall_back(err: TuyaAPIError) -> bool:
+    """Whether another API version may be tried after this error.
+
+    Wrong credentials and rate limits hit every endpoint alike; trying the
+    next one only costs requests and hides the real error.
+    """
+    return not isinstance(err, (TuyaAuthenticationError, TuyaRateLimitError))
+
+
+def _error_code(value: Any) -> int | None:
+    try:
+        return int(value)
+    except TypeError, ValueError:
+        return None
+
+
+class _TokenError(Exception):
+    """The access token is expired or invalid (handled inside the client)."""
+
+    def __init__(self, code: int) -> None:
+        super().__init__(code)
+        self.code = code
 
 
 class TuyaCloudClient:
@@ -205,7 +243,25 @@ class TuyaCloudClient:
             _LOGGER.debug("Rate limit backoff reset")
 
     async def _make_request(self, method: str, path: str, data: dict[str, Any] | None = None) -> dict[str, Any]:
-        """Make authenticated request to Tuya API with rate limiting."""
+        """Make a request to the Tuya API with rate limiting.
+
+        An expired or invalid access token is renewed once and the request
+        repeated; only a failing renewal reaches the caller.
+        """
+        try:
+            return await self._request_once(method, path, data)
+        except _TokenError:
+            if path == TOKEN_PATH:
+                raise TuyaAuthenticationError("Tuya rejected the token request") from None
+            _LOGGER.debug("Access token expired or invalid, renewing")
+            await self.authenticate()
+            try:
+                return await self._request_once(method, path, data)
+            except _TokenError as err:
+                raise TuyaAuthenticationError("Access token rejected right after renewal", str(err.code)) from None
+
+    async def _request_once(self, method: str, path: str, data: dict[str, Any] | None) -> dict[str, Any]:
+        """Send one request; raise _TokenError for an expired/invalid token."""
         await self._ensure_session()
         await self._wait_for_rate_limit()
 
@@ -231,13 +287,20 @@ class TuyaCloudClient:
                         f"Endpoint: {self.endpoint}, Path: {path}"
                     )
 
-                    # Common error codes
-                    if error_code == 1010:
+                    code = _error_code(error_code)
+                    if code in TOKEN_ERROR_CODES:
+                        self._access_token = None
+                        self._token_expires_at = None
+                        raise _TokenError(code)
+                    if code in CREDENTIAL_ERROR_CODES:
                         raise TuyaAuthenticationError(f"{error_msg} (Check client_id and client_secret)", error_code)
-                    if error_code == 1011:
+                    if code in RATE_LIMIT_ERROR_CODES:
                         retry_after = self._handle_rate_limit_error()
                         raise TuyaRateLimitError(error_msg, retry_after=retry_after)
-                    if error_code == 1004:
+                    if code in QUOTA_ERROR_CODES:
+                        self._rate_limit_until = time.time() + QUOTA_RETRY_AFTER
+                        raise TuyaRateLimitError(error_msg, retry_after=QUOTA_RETRY_AFTER)
+                    if code == ERROR_SIGN_INVALID:
                         raise TuyaAuthenticationError(
                             f"Sign validation failed. Possible causes:\n"
                             f"1. Client Secret is incorrect\n"
@@ -258,7 +321,11 @@ class TuyaCloudClient:
         """Authenticate and get access token."""
         _LOGGER.debug("Authenticating with Tuya Cloud API")
 
-        response = await self._make_request("GET", "/v1.0/token?grant_type=1")
+        # A token request is signed without access token (and with a nonce);
+        # signing it with the old token makes Tuya reject it as "sign invalid"
+        self._access_token = None
+        self._token_expires_at = None
+        response = await self._make_request("GET", TOKEN_PATH)
 
         result = response.get("result", {})
         self._access_token = result.get("access_token")
@@ -336,6 +403,8 @@ class TuyaCloudClient:
             return normalized_devices
 
         except TuyaAPIError as e:
+            if not _can_fall_back(e):
+                raise
             _LOGGER.debug(f"v2.0 API failed, trying v1.0 fallback: {e}")
 
             # Fallback to v1.0 API (older accounts)
@@ -376,6 +445,8 @@ class TuyaCloudClient:
                 return device
 
         except TuyaAPIError as e:
+            if not _can_fall_back(e):
+                raise
             _LOGGER.debug(f"v1.0 device details failed, trying v2.0: {e}")
 
         # Fallback to v2.0 API
@@ -498,6 +569,8 @@ class TuyaCloudClient:
                 raise TuyaAPIError("Failed to parse Things Data Model") from parse_err
 
         except TuyaAPIError as v2_error:
+            if not _can_fall_back(v2_error):
+                raise
             _LOGGER.debug(f"v2.0 Things Data Model failed, trying v1.0 fallback: {v2_error}")
 
             # Fallback to v1.0 iot-03 device functions
@@ -509,6 +582,8 @@ class TuyaCloudClient:
                 return iot03_result
 
             except TuyaAPIError as iot03_error:
+                if not _can_fall_back(iot03_error):
+                    raise
                 _LOGGER.debug(f"v1.0 iot-03 failed, trying legacy v1.0: {iot03_error}")
 
                 # Final fallback to legacy v1.0 API
@@ -545,6 +620,8 @@ class TuyaCloudClient:
             return properties
 
         except TuyaAPIError as v2_error:
+            if not _can_fall_back(v2_error):
+                raise
             _LOGGER.debug(f"v2.0 shadow properties failed, trying v1.0 fallback: {v2_error}")
 
             # Fallback to v1.0 Device Status API
@@ -624,6 +701,8 @@ class TuyaCloudClient:
                 return True
 
         except TuyaAPIError as err:
+            if not _can_fall_back(err):
+                raise
             _LOGGER.debug(f"iot-03 commands failed, trying standard API: {err}")
 
         # Fallback to standard commands API
