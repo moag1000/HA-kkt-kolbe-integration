@@ -827,10 +827,6 @@
       "title": "SmartLife Account Missing",
       "description": "The SmartLife account for device **{device_name}** was deleted or is missing.\n\nThe device cannot retrieve updated tokens without its parent account.\n\n**To fix:** Remove this device and add it again using the SmartLife setup."
     },
-    "smartlife_token_expired": {
-      "title": "SmartLife Token Expired",
-      "description": "The SmartLife authentication token has expired.\n\n**To fix:** Go to the integration settings and re-authenticate with SmartLife."
-    },
     "localtuya_conflict": {
       "title": "LocalTuya Conflict Detected",
       "description": "The **LocalTuya** integration is active and may block UDP ports 6666/6667 needed for KKT Kolbe device discovery.\n\nIf your devices are not found locally, try **disabling LocalTuya** and restarting Home Assistant.\n\nAlternatively, you can enter the device IP manually via **Reconfigure → Connection**."
@@ -856,34 +852,6 @@
         },
         "error": {
           "invalid_local_key": "Local key must be exactly 16 characters"
-        }
-      }
-    },
-    "tuya_api_auth_failed": {
-      "title": "Tuya API Authentication Failed",
-      "fix_flow": {
-        "step": {
-          "confirm": {
-            "title": "Re-authenticate Tuya API",
-            "description": "The API credentials for **{entry_title}** are no longer valid.\n\nClick Submit to start the re-authentication process."
-          }
-        }
-      }
-    },
-    "tuya_api_wrong_region": {
-      "title": "Tuya API Wrong Region",
-      "fix_flow": {
-        "step": {
-          "confirm_region": {
-            "title": "Select Correct Region",
-            "description": "The API endpoint for **{entry_title}** appears to be incorrect (current: {current_endpoint}).\n\nPlease select the correct region for your Tuya account.",
-            "data": {
-              "region": "Region"
-            }
-          }
-        },
-        "error": {
-          "invalid_region": "Please select a valid region"
         }
       }
     },

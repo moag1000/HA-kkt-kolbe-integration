@@ -11,7 +11,6 @@ from homeassistant.components.repairs import RepairsFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from .const import CONF_API_ENDPOINT
 from .const import DOMAIN
 from .device_context import DeviceContext
 from .device_context import find_device_context_by_key
@@ -34,11 +33,7 @@ async def async_create_fix_flow(
     We store issue_id on the instance for use in async_mark_resolved().
     """
     flow: KKTRepairFlow
-    if issue_id.startswith("tuya_api_auth_failed_"):
-        flow = TuyaAPIAuthRepairFlow()
-    elif issue_id.startswith("tuya_api_wrong_region_"):
-        flow = TuyaAPIRegionRepairFlow()
-    elif issue_id.startswith("local_key_expired_"):
+    if issue_id.startswith("local_key_expired_"):
         flow = LocalKeyExpiredRepairFlow()
     elif issue_id.startswith("device_id_changed_"):
         flow = DeviceIdChangedRepairFlow()
@@ -72,85 +67,6 @@ class KKTRepairFlow(RepairsFlow):
     async def async_mark_resolved(self) -> None:
         """Delete the issue from the registry."""
         ir.async_delete_issue(self.hass, DOMAIN, self.issue_id)
-
-
-class TuyaAPIAuthRepairFlow(KKTRepairFlow):
-    """Handler for Tuya API authentication repair flow."""
-
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
-        """Handle the first step of the repair flow."""
-        return await self.async_step_confirm()
-
-    async def async_step_confirm(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
-        """Confirm the user wants to fix this issue."""
-        if user_input is not None:
-            # Trigger reauth flow for the config entry
-            if (device := self.device) is not None:
-                _LOGGER.info("Triggering reauth flow for %s", device.title)
-                device.async_start_reauth(self.hass)
-
-            # Mark issue as resolved
-            await self.async_mark_resolved()
-            return self.async_create_entry(data={})
-
-        return self.async_show_form(
-            step_id="confirm",
-            description_placeholders={
-                "entry_title": self.issue_data.get("entry_title", "Unknown"),
-            },
-        )
-
-
-class TuyaAPIRegionRepairFlow(KKTRepairFlow):
-    """Handler for Tuya API wrong region repair flow."""
-
-    ENDPOINTS = {
-        "Central Europe": "https://openapi.tuyaeu.com",
-        "Western Europe": "https://openapi.tuyaeu.com",
-        "Eastern US": "https://openapi.tuyaus.com",
-        "Western US": "https://openapi-ueaz.tuyaus.com",
-        "China": "https://openapi.tuyacn.com",
-        "India": "https://openapi.tuyain.com",
-    }
-
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
-        """Handle the first step of the repair flow."""
-        return await self.async_step_confirm_region()
-
-    async def async_step_confirm_region(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
-        """Ask user to select correct region."""
-        errors = {}
-
-        if user_input is not None:
-            region = str(user_input.get("region", ""))
-            new_endpoint = self.ENDPOINTS.get(region)
-
-            if new_endpoint and self.issue_data.get("entry_id", ""):
-                if (entry := self.device) is not None:
-                    entry.async_update_data(self.hass, {**entry.data, CONF_API_ENDPOINT: new_endpoint})
-                    await self.async_reload_device(entry)
-
-                    _LOGGER.info(f"Updated Tuya API endpoint to {region}: {new_endpoint}")
-
-                    # Mark issue as resolved
-                    await self.async_mark_resolved()
-                    return self.async_create_entry(data={})
-            else:
-                errors["base"] = "invalid_region"
-
-        return self.async_show_form(
-            step_id="confirm_region",
-            data_schema=vol.Schema(
-                {
-                    vol.Required("region", default="Central Europe"): vol.In(list(self.ENDPOINTS.keys())),
-                }
-            ),
-            errors=errors,
-            description_placeholders={
-                "entry_title": self.issue_data.get("entry_title", "Unknown"),
-                "current_endpoint": self.issue_data.get("current_endpoint", "Unknown"),
-            },
-        )
 
 
 class LocalKeyExpiredRepairFlow(KKTRepairFlow):

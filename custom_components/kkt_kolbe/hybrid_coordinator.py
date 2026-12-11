@@ -20,6 +20,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .api import TuyaAPIError
+from .api import TuyaAuthenticationError
 from .api import TuyaCloudClient
 from .api import TuyaDeviceNotFoundError
 from .api import TuyaRateLimitError
@@ -126,6 +127,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         # Error tracking for fallback decisions
         self.local_consecutive_errors = 0
         self.api_consecutive_errors = 0
+        self.smartlife_consecutive_errors = 0
         self.max_consecutive_errors = 3
 
         # Self-healing local_key resync (Error 914 recovery). Throttle to avoid
@@ -183,16 +185,18 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         Lets entities go genuinely *unavailable* on a sustained outage instead of
         freezing on a stale cached value. Conservative to avoid flapping: only
         ``UNREACHABLE`` once every configured local/api channel has exhausted its
-        consecutive-error budget. SmartLife-only devices have no error counter,
-        so they never trip this and stay in ``RECONNECTING``.
+        consecutive-error budget.
         """
         if self.last_update_success:
             return DeviceState.ONLINE
 
-        has_countable_channel = self.local_available or self.api_available
+        has_countable_channel = self.local_available or self.api_available or self.smartlife_available
         local_dead = (not self.local_available) or self.local_consecutive_errors >= self.max_consecutive_errors
         api_dead = (not self.api_available) or self.api_consecutive_errors >= self.max_consecutive_errors
-        if has_countable_channel and local_dead and api_dead:
+        smartlife_dead = (
+            not self.smartlife_available
+        ) or self.smartlife_consecutive_errors >= self.max_consecutive_errors
+        if has_countable_channel and local_dead and api_dead and smartlife_dead:
             return DeviceState.UNREACHABLE
         return DeviceState.RECONNECTING
 
@@ -519,6 +523,12 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
                     "API rate limited for device %s, pausing updates for %ss", self.device_id[:8], retry_after
                 )
                 raise UpdateFailed(f"Rate limited: retry after {retry_after}s", retry_after=retry_after) from err
+            except TuyaAuthenticationError as err:
+                # Tokens are renewed inside the client, so this means the
+                # Tuya IoT credentials themselves were rejected: ask for new ones
+                raise ConfigEntryAuthFailed(
+                    f"Tuya IoT Platform rejected the credentials for device {self.device_id[:8]}: {err}"
+                ) from err
             except TuyaAPIError as err:
                 self.api_consecutive_errors += 1
                 _LOGGER.warning(f"API communication failed (attempt {self.api_consecutive_errors}): {err}")
@@ -527,6 +537,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         if self.smartlife_available:
             try:
                 data = await self.async_update_via_smartlife()
+                self.smartlife_consecutive_errors = 0
                 self._last_update_success_time = datetime.now()
 
                 if self.current_mode != "smartlife":
@@ -537,7 +548,8 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
                 # Auth errors must propagate to trigger HA's reauth flow
                 raise
             except Exception as err:
-                _LOGGER.debug("SmartLife communication failed: %s", err)
+                self.smartlife_consecutive_errors += 1
+                _LOGGER.debug("SmartLife communication failed (attempt %s): %s", self.smartlife_consecutive_errors, err)
 
         # If multiple modes available, try hybrid approach
         if self.local_available and (self.api_available or self.smartlife_available):
@@ -545,14 +557,11 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
             self._last_update_success_time = datetime.now()
             return data
 
-        # Last resort: return cached data or raise error
-        if self.data:
-            _LOGGER.warning("All communication methods failed, using cached data")
-            cached_data: dict[str, Any] = self.data
-            return cached_data
-
-        _LOGGER.warning("All communication methods failed for device %s, no cached data", self.device_id[:8])
-        return {"dps": {}, "source": "failed", "available": False}
+        # Every channel failed. Raising (instead of handing back the last data
+        # as a successful update) marks the update as failed: entities keep
+        # their cached values until the error budget in device_state is used
+        # up and then turn unavailable, and HA logs the outage once.
+        raise UpdateFailed(f"All communication methods failed for device {self.device_id[:8]}")
 
     async def async_update_local(self) -> dict[str, Any]:
         """Update data via local communication.

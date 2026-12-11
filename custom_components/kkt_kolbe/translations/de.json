@@ -827,10 +827,6 @@
       "title": "SmartLife-Konto fehlt",
       "description": "Das SmartLife-Konto für das Gerät **{device_name}** wurde gelöscht oder fehlt.\n\nDas Gerät kann ohne sein übergeordnetes Konto keine aktualisierten Tokens abrufen.\n\n**Lösung:** Entfernen Sie dieses Gerät und fügen Sie es erneut über die SmartLife-Einrichtung hinzu."
     },
-    "smartlife_token_expired": {
-      "title": "SmartLife-Token abgelaufen",
-      "description": "Das SmartLife-Authentifizierungstoken ist abgelaufen.\n\n**Lösung:** Gehen Sie zu den Integrationseinstellungen und authentifizieren Sie sich erneut mit SmartLife."
-    },
     "localtuya_conflict": {
       "title": "LocalTuya Konflikt erkannt",
       "description": "Die **LocalTuya** Integration ist aktiv und blockiert möglicherweise die UDP-Ports 6666/6667, die für die KKT Kolbe Geräteerkennung benötigt werden.\n\nFalls Ihre Geräte nicht lokal gefunden werden, versuchen Sie **LocalTuya zu deaktivieren** und Home Assistant neu zu starten.\n\nAlternativ können Sie die Geräte-IP manuell eingeben über **Neu konfigurieren → Verbindung**."
@@ -856,34 +852,6 @@
         },
         "error": {
           "invalid_local_key": "Local Key muss exakt 16 Zeichen haben"
-        }
-      }
-    },
-    "tuya_api_auth_failed": {
-      "title": "Tuya API Authentifizierung fehlgeschlagen",
-      "fix_flow": {
-        "step": {
-          "confirm": {
-            "title": "Tuya API erneut authentifizieren",
-            "description": "Die API-Zugangsdaten für **{entry_title}** sind nicht mehr gültig.\n\nKlicken Sie auf Absenden, um den Authentifizierungsprozess zu starten."
-          }
-        }
-      }
-    },
-    "tuya_api_wrong_region": {
-      "title": "Tuya API falsche Region",
-      "fix_flow": {
-        "step": {
-          "confirm_region": {
-            "title": "Korrekte Region auswählen",
-            "description": "Der API-Endpunkt für **{entry_title}** scheint falsch zu sein (aktuell: {current_endpoint}).\n\nBitte wählen Sie die korrekte Region für Ihr Tuya-Konto.",
-            "data": {
-              "region": "Region"
-            }
-          }
-        },
-        "error": {
-          "invalid_region": "Bitte wählen Sie eine gültige Region"
         }
       }
     },
