@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Zwei ungenutzte Module (`api/dynamic_device_factory.py`, `api/real_device_mappings.py`, zusammen rund 190 Anweisungen), die nirgends importiert wurden.
 - Zwei Reparatur-Abläufe („Tuya API Anmeldung fehlgeschlagen“, „Falsche Tuya-Region“) und drei Hinweistexte, die nie ausgelöst wurden. Falsche IoT-Zugangsdaten starten jetzt die normale Neuanmeldung (siehe Fixed).
 - Rund 360 Zeilen ungenutzter, als veraltet markierter Hilfsfunktionen in `tuya_device.py` (u. a. `set_zone_power_level`, `set_fan_speed`). Kein Code rief sie auf. Die Kochzonen-Variante hätte bei einem Base64-Datenpunkt alle anderen Zonen auf 0 gesetzt.
 

@@ -1,0 +1,18 @@
+# Weekly update PRs for the GitHub Actions and the test/lint tooling.
+# The integration's runtime requirements live in manifest.json, which
+# Dependabot does not read; Home Assistant installs those itself.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
