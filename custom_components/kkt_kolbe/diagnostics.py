@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 from typing import Any
 
+from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 
@@ -20,29 +21,45 @@ from .hybrid_coordinator import KKTKolbeHybridCoordinator
 if TYPE_CHECKING:
     from .data import KKTKolbeConfigEntry
 
+# Keep in sync with hacs.json ("homeassistant")
+HA_MINIMUM_VERSION = "2026.9.0"
 
-def _sanitize_dps_value(value: Any) -> dict[str, Any]:
-    """Sanitize a DPS value for diagnostics (keep type info, redact actual values)."""
-    if value is None:
-        return {"type": "null", "value": None}
-    elif isinstance(value, bool):
-        return {"type": "bool", "value": value}  # Booleans are safe to expose
-    elif isinstance(value, int):
-        # For integers, show range info instead of exact value
-        return {"type": "int", "range": f"{min(0, value)}-{max(100, value)}"}
-    elif isinstance(value, float):
-        return {"type": "float", "range": "numeric"}
-    elif isinstance(value, str):
-        # Show length and first char for strings (helps identify format)
-        return {"type": "str", "length": len(value), "preview": value[:1] + "..." if len(value) > 1 else value}
-    elif isinstance(value, (bytes, bytearray)):
-        return {"type": "bytes", "length": len(value)}
-    elif isinstance(value, dict):
-        return {"type": "dict", "keys": list(value.keys())}
-    elif isinstance(value, list):
-        return {"type": "list", "length": len(value)}
-    else:
-        return {"type": type(value).__name__, "value": "redacted"}
+
+# Keys whose values never belong in a diagnostics file, wherever they show up
+# (config entry data, device_info, the SmartLife device dump).
+TO_REDACT = {
+    "local_key",
+    "localKey",
+    "api_client_secret",
+    "client_secret",
+    "access_token",
+    "refresh_token",
+    "token_info",
+    "smartlife_token_info",
+    "terminal_id",
+    "uid",
+    "ip",
+    "ip_address",
+    "lat",
+    "lon",
+}
+
+# Longer strings (raw payloads) are cut so a file stays readable
+MAX_STRING_LENGTH = 512
+
+
+def _dps_value(value: Any) -> Any:
+    """A data point value as it goes into the file.
+
+    Data point values (power, fan level, light, timer, zone bitfields) carry
+    nothing personal, and the actual values are what tells why an entity
+    shows the wrong state, so they are kept. Bytes become hex.
+    """
+    if isinstance(value, (bytes, bytearray)):
+        value = value.hex()
+    if isinstance(value, str) and len(value) > MAX_STRING_LENGTH:
+        return value[:MAX_STRING_LENGTH] + "..."
+    return value
 
 
 def _get_dps_diagnostics(data: dict[str, Any] | None) -> dict[str, Any]:
@@ -59,7 +76,7 @@ def _get_dps_diagnostics(data: dict[str, Any] | None) -> dict[str, Any]:
         "source": data.get("source", "unknown"),
         "timestamp": data.get("timestamp"),
         "data_points": {
-            str(dp): _sanitize_dps_value(value)
+            str(dp): {"type": type(value).__name__, "value": _dps_value(value)}
             for dp, value in dps_data.items()
             if dp not in ("source", "timestamp", "available")
         },
@@ -75,7 +92,7 @@ def _integration_diagnostics(entry: KKTKolbeConfigEntry) -> dict[str, Any]:
     return {
         "version": VERSION,
         "domain": entry.domain,
-        "ha_minimum_version": "2025.12.0",
+        "ha_minimum_version": HA_MINIMUM_VERSION,
     }
 
 
@@ -133,6 +150,8 @@ def _device_diagnostics(entry: DeviceContext) -> dict[str, Any]:
             "integration_mode": runtime_data.integration_mode,
             "product_name": runtime_data.product_name,
             "device_type": runtime_data.device_type,
+            "product_id": entry.data.get("product_id"),
+            "category": entry.data.get("category") or entry.data.get("tuya_category"),
             "api_enabled": entry.data.get("api_enabled", False),
             # Redact sensitive information
             "device_id": (entry.data.get("device_id", "")[:8] + "...") if entry.data.get("device_id") else "not_set",
@@ -204,7 +223,7 @@ def _device_diagnostics(entry: DeviceContext) -> dict[str, Any]:
             "connected": device.is_connected,
             "protocol_version": device.version,
             "device_id_prefix": device.device_id[:8] + "...",
-            "ip_address": device.ip_address,
+            "has_ip_address": bool(device.ip_address),
         }
 
         stats = device.connection_stats
@@ -233,7 +252,7 @@ def _device_diagnostics(entry: DeviceContext) -> dict[str, Any]:
         }
 
     # Add device info from runtime_data
-    diagnostics_data["device_info"] = runtime_data.device_info
+    diagnostics_data["device_info"] = async_redact_data(runtime_data.device_info, TO_REDACT)
 
     # Add SmartLife device dump if available — exposes the cloud's view of the
     # device (function codes, status_range, local_strategy). Critical for
@@ -244,6 +263,8 @@ def _device_diagnostics(entry: DeviceContext) -> dict[str, Any]:
     if smartlife_client:
         device_id = entry.data.get("device_id", "")
         if device_id:
-            diagnostics_data["smartlife_device"] = smartlife_client.get_device_diagnostics(device_id)
+            diagnostics_data["smartlife_device"] = async_redact_data(
+                smartlife_client.get_device_diagnostics(device_id), TO_REDACT
+            )
 
     return diagnostics_data
