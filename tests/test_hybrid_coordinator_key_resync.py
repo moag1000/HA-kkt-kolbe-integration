@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.kkt_kolbe.exceptions import KKTAuthenticationError
 
@@ -183,7 +184,9 @@ async def test_auth_error_without_smartlife_client_falls_through(
         side_effect=KKTAuthenticationError(device_id="bf735dfe", message="Error 914"),
     )
 
-    await coord._async_update_data()
+    # No other channel left, so the poll is reported as failed
+    with pytest.raises(UpdateFailed):
+        await coord._async_update_data()
 
     local_device.async_disconnect.assert_not_awaited()
     assert local_device.local_key == "stale_key_0000001"

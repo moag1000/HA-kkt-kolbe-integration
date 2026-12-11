@@ -19,10 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- Zwei Reparatur-Abläufe („Tuya API Anmeldung fehlgeschlagen“, „Falsche Tuya-Region“) und drei Hinweistexte, die nie ausgelöst wurden. Falsche IoT-Zugangsdaten starten jetzt die normale Neuanmeldung (siehe Fixed).
 - Rund 360 Zeilen ungenutzter, als veraltet markierter Hilfsfunktionen in `tuya_device.py` (u. a. `set_zone_power_level`, `set_fan_speed`). Kein Code rief sie auf. Die Kochzonen-Variante hätte bei einem Base64-Datenpunkt alle anderen Zonen auf 0 gesetzt.
 
 ### Fixed
 
+- **Cloud-Geräte werden „nicht verfügbar“, wenn die Verbindung wegbleibt**: Bei SmartLife-Geräten und Geräten mit nur einem Verbindungsweg gab der Abruf nach einem Fehler einfach die letzten Werte zurück, als hätte er funktioniert. Home Assistant sah das Gerät dadurch dauerhaft als erreichbar, und eingefrorene Werte konnten Automationen auslösen. Jetzt gilt ein fehlgeschlagener Abruf als fehlgeschlagen: Die Entitäten behalten ihre Werte bei kurzen Aussetzern und werden nach drei Fehlschlägen in Folge „nicht verfügbar“. SmartLife-Geräte zählen dafür jetzt ebenfalls ihre Fehlschläge.
+- **Tuya IoT Platform: falsche Zugangsdaten starten die Neuanmeldung**: Lehnte die Tuya IoT Platform Access ID oder Secret ab, stand nur eine Warnung im Log, und das Gerät blieb ohne Hinweis tot. Jetzt erscheint die Neuanmeldung in Home Assistant.
 - **Tuya IoT Platform: abgelaufener Token führte zu Pause statt Neuanmeldung**: Tuya meldet einen abgelaufenen oder ungültigen Token mit Code 1010, 1011 oder 1012. Die Integration hielt 1010 für falsche Zugangsdaten und 1011 für ein Rate-Limit und pausierte dann bis zu 5 Minuten. Jetzt holt sie einen neuen Token und wiederholt die Anfrage einmal. Die Token-Erneuerung wurde außerdem mit dem alten Token signiert, was Tuya als „sign invalid“ (1004) ablehnte.
 - **Tuya IoT Platform: echte Rate-Limits und Kontingent erkannt**: „Zu viele Anfragen“ (1110, 1113, 1199) startet die Pause mit wachsender Wartezeit, ein aufgebrauchtes API-Kontingent (28841004, 28841104) pausiert eine Stunde. Bei falschen Zugangsdaten oder Rate-Limit wird nicht mehr nacheinander jede ältere API-Version probiert, das kostete nur weitere Anfragen.
 - **Kochzonen: kein Schreiben auf Verdacht**: Ließ sich der gemeldete Zonen-Datenpunkt (z. B. DP 162, Stufen aller fünf Zonen) nicht dekodieren, wurde die neue Stufe auf ein leeres Bitfeld geschrieben und die übrigen Zonen dabei auf 0 gesetzt. Jetzt wird der Befehl wie bei einem noch nicht gemeldeten Datenpunkt mit einer Meldung abgelehnt. Werte über 255 und Zonennummern außerhalb des Bereichs führen zu einem Fehler, statt still umzubrechen (300 wurde zu 44, Zone 0 schrieb die letzte Zone).
