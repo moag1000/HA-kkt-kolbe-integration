@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import logging
 import re
 from typing import Any
@@ -76,7 +77,7 @@ def decode_raw_data_to_bytes(raw_data: str | bytes | bytearray) -> bytes:
                 decoded = base64.b64decode(raw_data)
                 _LOGGER.debug(f"Decoded Base64 string '{raw_data}' to bytes: {decoded.hex()}")
                 return decoded
-            except Exception as e:
+            except (binascii.Error, ValueError) as e:
                 _LOGGER.debug(f"Base64 decode failed for '{raw_data}': {e}")
 
         # Fallback: try Base64 anyway (some strings might not match pattern)
@@ -84,7 +85,7 @@ def decode_raw_data_to_bytes(raw_data: str | bytes | bytearray) -> bytes:
             decoded = base64.b64decode(raw_data)
             _LOGGER.debug(f"Fallback Base64 decode of '{raw_data}' to bytes: {decoded.hex()}")
             return decoded
-        except Exception:
+        except binascii.Error, ValueError:
             pass
 
         _LOGGER.warning(f"Could not decode raw data string '{raw_data}' (len={len(raw_data)})")
@@ -101,20 +102,12 @@ def decode_base64_to_bytes(base64_data: str) -> bytes:
 
 def encode_bytes_to_base64(data: bytes) -> str:
     """Encode bytes to Base64 string."""
-    try:
-        return base64.b64encode(data).decode("utf-8")
-    except Exception as e:
-        _LOGGER.error(f"Failed to encode bytes to Base64: {e}")
-        return ""
+    return base64.b64encode(data).decode("utf-8")
 
 
 def encode_bytes_to_hex(data: bytes) -> str:
     """Encode bytes to hex string (for local Tuya protocol)."""
-    try:
-        return data.hex()
-    except Exception as e:
-        _LOGGER.error(f"Failed to encode bytes to hex: {e}")
-        return ""
+    return data.hex()
 
 
 def extract_zone_value_from_bitfield(raw_data: str | bytes | bytearray, zone: int, bits_per_zone: int = 8) -> int:
@@ -159,7 +152,7 @@ def extract_zone_value_from_bitfield(raw_data: str | bytes | bytearray, zone: in
         _LOGGER.debug(f"Zone {zone}: extracted value {value} from byte index {byte_index}, full data hex: {data.hex()}")
         return value
 
-    except Exception as e:
+    except (TypeError, ValueError) as e:
         _LOGGER.error(f"Failed to extract zone {zone} value from bitfield (type={type(raw_data).__name__}): {e}")
         return 0
 
@@ -211,7 +204,7 @@ def extract_zone_bit_from_bitfield(raw_data: str | bytes | bytearray, zone: int)
         )
         return bit_value
 
-    except Exception as e:
+    except (TypeError, ValueError) as e:
         _LOGGER.error(f"Failed to extract zone {zone} bit from bitfield (type={type(raw_data).__name__}): {e}")
         return False
 
@@ -264,7 +257,7 @@ def update_zone_value_in_bitfield(
         _LOGGER.debug(f"Zone {zone}: updated value to {new_value}, new bitfield ({detected_format}): {result}")
         return result
 
-    except Exception as e:
+    except (TypeError, ValueError) as e:
         _LOGGER.error(f"Failed to update zone {zone} value {new_value} in bitfield: {e}")
         return str(raw_data) if raw_data else ""
 
@@ -323,7 +316,7 @@ def update_zone_bit_in_bitfield(
         _LOGGER.debug(f"Zone {zone}: updated bit to {new_value}, new bitfield ({detected_format}): {result}")
         return result
 
-    except Exception as e:
+    except (TypeError, ValueError) as e:
         _LOGGER.error(f"Failed to update zone {zone} bit {new_value} in bitfield: {e}")
         return str(raw_data) if raw_data else ""
 
@@ -446,7 +439,7 @@ def get_zone_value_from_coordinator(coordinator: Any, dp_id: int, zone: int) -> 
         else:
             return 0
 
-    except Exception as e:
+    except (AttributeError, KeyError, TypeError, ValueError) as e:
         _LOGGER.error(f"Failed to get zone {zone} value for DP {dp_id}: {e}")
         return None
 

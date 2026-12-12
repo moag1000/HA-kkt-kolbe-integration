@@ -266,3 +266,17 @@ async def test_set_zone_value_propagates_write_errors() -> None:
         pytest.raises(HomeAssistantError, match="offline"),
     ):
         await set_zone_value_in_coordinator(coordinator, 162, 1, 5)
+
+
+def test_unexpected_errors_are_not_swallowed() -> None:
+    """Only decode errors are expected; a programming error must surface."""
+    with (
+        patch("custom_components.kkt_kolbe.bitfield_utils.decode_raw_data_to_bytes", side_effect=RuntimeError("bug")),
+        pytest.raises(RuntimeError),
+    ):
+        extract_zone_value_from_bitfield("AAAAGQA=", 1)
+
+
+def test_garbage_string_decodes_to_nothing() -> None:
+    assert decode_raw_data_to_bytes("!!not base64 or hex!!") == b""
+    assert extract_zone_value_from_bitfield("!!not base64 or hex!!", 1) == 0

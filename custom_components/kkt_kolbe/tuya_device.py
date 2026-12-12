@@ -675,7 +675,8 @@ class KKTKolbeTuyaDevice:
             return True
         except KKTConnectionError, KKTTimeoutError, KKTDataPointError:
             return False
-        except Exception:
+        except Exception as err:  # the config flow only needs yes/no, but keep the cause
+            _LOGGER.debug("Connection test for %s failed unexpectedly: %r", self.device_id[:8], err)
             return False
 
     async def async_disconnect(self) -> None:
