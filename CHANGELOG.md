@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.13.0] - 2026-12-12
+
 ### Changed
 
 - **SmartLife-Geräte sind Untereinträge ihres Kontos**: Ein SmartLife-Konto ist ein einziger Eintrag, seine Geräte stehen darunter (Config Subentries). Weitere Geräte des Kontos fügst du am Konto mit „Gerät hinzufügen“ hinzu, ohne neue Anmeldung; „Neu konfigurieren“ am Gerät ändert Adresse und Local Key, Modell und Optionen. Alle Geräte eines Kontos teilen sich eine Cloud-Verbindung und eine Geräteliste, ein Gerät, das nicht startet, nimmt die anderen nicht mit. Neu anmelden am Konto aktualisiert Local Key, Geräte-ID und Adresse aller seiner Geräte. Diagnosedaten gibt es für das ganze Konto und pro Gerät.
