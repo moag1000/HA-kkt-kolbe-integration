@@ -2,8 +2,8 @@
 # pytest-homeassistant-custom-component pins homeassistant and the matching
 # pytest stack; bump it together with the minimum HA version in hacs.json.
 pytest-homeassistant-custom-component==0.13.375
-pytest-cov>=7.0.0
+pytest-cov>=7.1.0
 zeroconf>=0.151.0
-pycryptodome>=3.19.0
-tinytuya>=1.20.0
+pycryptodome>=4.7.0
+tinytuya>=1.21.2
 tuya-device-sharing-sdk>=0.2.15

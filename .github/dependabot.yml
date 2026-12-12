@@ -16,3 +16,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Pinned by Home Assistant (via pytest-homeassistant-custom-component);
+      # a newer version cannot be installed next to it
+      - dependency-name: zeroconf
+    groups:
+      test-requirements:
+        patterns: ["*"]
