@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from .api_manager import GlobalAPIManager
 from .discovery import async_start_discovery
 from .discovery import get_discovered_devices
+from .helpers.device_detection import detect_device_type_from_device_id
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -111,34 +112,14 @@ class SmartDiscovery:
 
         # Convert local devices to SmartDiscoveryResult
         for device_id, device_info in local_devices.items():
-            # Try to detect device type from device_id pattern (even without API)
+            # What the UDP broadcast told (product key), overridden by a
+            # match of the device_id against KNOWN_DEVICES
             device_type = device_info.get("device_type", "auto")
             product_name = device_info.get("product_name")
-            friendly_type = None
-
-            # Use device_id pattern matching to identify device
-            if device_id:
-                from .device_types import KNOWN_DEVICES
-                from .device_types import find_device_by_device_id
-
-                detected_info = find_device_by_device_id(device_id)
-                if detected_info:
-                    friendly_type = detected_info.get("name")
-                    if detected_info.get("product_names"):
-                        product_name = detected_info["product_names"][0]
-                    # Find the device key
-                    for key, info in KNOWN_DEVICES.items():
-                        device_ids = info.get("device_ids", [])
-                        if isinstance(device_ids, list) and device_id in device_ids:
-                            device_type = key
-                            break
-                        patterns = info.get("device_id_patterns", [])
-                        if isinstance(patterns, list):
-                            for pattern in patterns:
-                                if isinstance(pattern, str) and device_id.startswith(pattern):
-                                    device_type = key
-                                    break
-                    _LOGGER.info(f"Smart Discovery: Detected {friendly_type} from device_id pattern")
+            friendly_type = device_info.get("friendly_type")
+            detected_type, detected_product, detected_friendly = detect_device_type_from_device_id(device_id)
+            if detected_type != "auto":
+                device_type, product_name, friendly_type = detected_type, detected_product, detected_friendly
 
             self._discovered_devices[device_id] = SmartDiscoveryResult(
                 device_id=device_id,
@@ -211,9 +192,6 @@ class SmartDiscovery:
         try:
             _LOGGER.info("Smart Discovery: Enriching with API data...")
             api_devices = await self._api_manager.get_kkt_devices_from_api()
-
-            # Create lookup by device_id
-            {d.get("id", ""): d for d in api_devices}
 
             # Also add any API-only devices not found locally
             for api_device in api_devices:
