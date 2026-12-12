@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Eigene mDNS-Suche**: Die Integration lief neben Home Assistants eigener Zeroconf-Suche (die über `manifest.json` schon `_tuya._tcp` und `_smartlife._tcp` beobachtet) mit einem zweiten Browser für sieben Diensttypen, darunter `_http._tcp` und `_homekit._tcp`. Jedes angekündigte Gerät startete dadurch zwei Einrichtungs-Abläufe, und jedes HTTP- oder HomeKit-Gerät im Netz wurde abgefragt. Jetzt kommt mDNS nur noch über Home Assistant, die Integration merkt sich die gemeldeten Geräte für die Geräteauswahl. Die UDP-Suche (Ports 6666, 6667, 7000) bleibt. Ebenfalls entfernt: die ungenutzten Debug-Funktionen `debug_scan_network` und `add_test_device`.
 - Zwei ungenutzte Module (`api/dynamic_device_factory.py`, `api/real_device_mappings.py`, zusammen rund 190 Anweisungen), die nirgends importiert wurden.
 - Zwei Reparatur-Abläufe („Tuya API Anmeldung fehlgeschlagen“, „Falsche Tuya-Region“) und drei Hinweistexte, die nie ausgelöst wurden. Falsche IoT-Zugangsdaten starten jetzt die normale Neuanmeldung (siehe Fixed).
 - Rund 360 Zeilen ungenutzter, als veraltet markierter Hilfsfunktionen in `tuya_device.py` (u. a. `set_zone_power_level`, `set_fan_speed`). Kein Code rief sie auf. Die Kochzonen-Variante hätte bei einem Base64-Datenpunkt alle anderen Zonen auf 0 gesetzt.

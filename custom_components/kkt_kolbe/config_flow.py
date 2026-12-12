@@ -27,6 +27,7 @@ from .const import DOMAIN
 from .const import ENTRY_TYPE_ACCOUNT
 from .device_context import SUBENTRY_TYPE_DEVICE
 from .device_types import KNOWN_DEVICES
+from .discovery import async_record_mdns_device
 from .flows.common import URL_PLACEHOLDERS
 from .flows.iot import IoTPlatformSteps
 from .flows.local import LocalSetupSteps
@@ -114,6 +115,8 @@ class KKTKolbeConfigFlow(ManageEntrySteps, LocalSetupSteps, IoTPlatformSteps, do
                 device_id = name.split(".")[0]
         if not device_id:
             return self.async_abort(reason="no_device_id")
+
+        async_record_mdns_device(str(device_id), str(host) if host else None)
 
         if find_device_entry(self.hass, device_id) is not None:
             if host:
