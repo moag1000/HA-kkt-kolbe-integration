@@ -132,39 +132,6 @@ class TuyaUDPDiscovery(asyncio.DatagramProtocol):
                         if _should_log(f"udp_discover_{device_id}"):
                             _LOGGER.info(f"KKT Device discovered via UDP: {device_id[:8]}... at {device_info['ip']}")
 
-                        # DIRECT FIX: Add device to global discovery instance
-                        global _discovery_instance
-                        if _discovery_instance:
-                            device_id = device_info.get("gwId", "")
-
-                            # Extract product name from UDP data if available
-                            product_key = (
-                                device_info.get("productKey")
-                                or device_info.get("productName")
-                                or device_info.get("product_name")
-                                or ""
-                            )
-
-                            # Detect device type from product key
-                            from .helpers.device_detection import detect_device_type_from_product_key
-
-                            device_type, friendly_name = detect_device_type_from_product_key(product_key, device_id)
-
-                            # LocalTuya approach: Just collect all devices, let config flow filter duplicates
-                            formatted_device = {
-                                "device_id": device_id,
-                                "ip": device_info.get("ip"),  # Use consistent "ip" key
-                                "name": friendly_name or f"KKT Device {device_id[:8]}",
-                                "discovered_via": "UDP",
-                                "product_name": product_key or "auto",
-                                "device_type": device_type,
-                                "friendly_type": friendly_name,
-                            }
-                            _discovery_instance.discovered_devices[device_id] = formatted_device
-                            _discovery_instance._update_device_last_seen(device_id)
-                            # Removed frequent debug log
-
-                        # Also call callback
                         self.devices_found_callback(device_info)
                     else:
                         pass  # Silently ignore non-KKT devices
@@ -178,7 +145,22 @@ class TuyaUDPDiscovery(asyncio.DatagramProtocol):
             _LOGGER.error(f"Failed to process UDP message from {addr}: {e}", exc_info=True)
 
     def _decrypt_udp_message(self, data: bytes) -> bytes | None:
-        """Decrypt Tuya UDP broadcast message like LocalTuya."""
+        """Decrypt a Tuya UDP broadcast.
+
+        tinytuya's decoder covers all three formats: 55AA frames with a
+        plaintext (3.1) or AES-ECB (3.3) payload and 6699 frames with AES-GCM,
+        which is what protocol 3.5 devices answer the active probe with. The
+        ECB-only decoder below stays as a fallback.
+        """
+        try:
+            import tinytuya
+
+            decoded = tinytuya.decrypt_udp(data)
+            if decoded:
+                return decoded.encode() if isinstance(decoded, str) else bytes(decoded)
+        except Exception as err:  # any undecodable packet just is not Tuya
+            _LOGGER.debug("tinytuya could not decode UDP packet: %s", err)
+
         try:
             # LocalTuya approach: Strip first 20 and last 8 bytes, then decrypt
             if len(data) < 28:  # Must be at least 20+8 bytes
@@ -383,15 +365,20 @@ class KKTKolbeDiscovery:
                     or ""
                 )
 
+                from .helpers.device_detection import detect_device_type_from_product_key
+
+                device_type, friendly_name = detect_device_type_from_product_key(product_key, device_id)
                 formatted_device = {
                     "device_id": device_id,
                     "gwId": device_id,  # Keep gwId for zeroconf discovery
                     "ip": device_info.get("ip"),  # Use consistent "ip" key
-                    "name": f"KKT Device {device_id}",
+                    "name": friendly_name or f"KKT Device {device_id[:8]}",
                     "discovered_via": "UDP",
                     "productKey": product_key,  # Keep original productKey for device ID change detection
                     "product_name": product_key or "KKT Kolbe Device",
-                    "device_type": "auto",
+                    "device_type": device_type,
+                    "friendly_type": friendly_name,
+                    "version": device_info.get("version"),
                 }
 
                 self.discovered_devices[device_id] = formatted_device
