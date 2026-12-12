@@ -1,4 +1,11 @@
-"""Discovery for KKT Kolbe devices using mDNS and UDP broadcasts."""
+"""Discovery for KKT Kolbe devices using UDP broadcasts.
+
+mDNS announcements (``_tuya._tcp``, ``_smartlife._tcp``) reach the config
+flow through the manifest's ``zeroconf`` entry and Home Assistant's own
+browser; the flow records them here with ``async_record_mdns_device``. This
+module only adds what HA cannot do itself: listening for Tuya's UDP
+broadcasts and actively probing protocol 3.5 devices.
+"""
 
 from __future__ import annotations
 
@@ -14,15 +21,10 @@ from typing import Any
 
 from Crypto.Cipher import AES
 from homeassistant.core import HomeAssistant
+from homeassistant.core import callback
 from homeassistant.helpers import issue_registry as ir
-from zeroconf import ServiceBrowser
-from zeroconf import ServiceListener
-from zeroconf import Zeroconf
-from zeroconf.asyncio import AsyncServiceInfo
-from zeroconf.asyncio import AsyncZeroconf
 
 from .const import DOMAIN
-from .const import MODELS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -75,17 +77,6 @@ def _should_log(key: str) -> bool:
         return True
     return False
 
-
-# Tuya devices often advertise these mDNS service types
-TUYA_SERVICE_TYPES = [
-    "_tuya._tcp.local.",
-    "_smartlife._tcp.local.",
-    "_iot._tcp.local.",
-    "_device._tcp.local.",
-    "_http._tcp.local.",  # Many IoT devices
-    "_homekit._tcp.local.",  # Some Tuya devices expose HomeKit
-    "_miio._tcp.local.",  # Xiaomi protocol (some Tuya clones)
-]
 
 # KKT Kolbe specific patterns in device names/info
 # Using "kkt " with space to avoid false positives (e.g. "Markkt")
@@ -246,16 +237,14 @@ class TuyaUDPDiscovery(asyncio.DatagramProtocol):
         return any(pattern in product_name for pattern in KKT_PATTERNS)
 
 
-class KKTKolbeDiscovery(ServiceListener):
-    """Discover KKT Kolbe devices via mDNS and UDP broadcasts."""
+class KKTKolbeDiscovery:
+    """Discover KKT Kolbe devices via UDP broadcasts."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the discovery service."""
         self.hass = hass
         self.discovered_devices: dict[str, dict[str, Any]] = {}
         self._device_last_seen: dict[str, float] = {}  # Track when each device was last seen
-        self._zeroconf: AsyncZeroconf | None = None
-        self._browsers: list[ServiceBrowser] = []
         self._udp_listeners: list[tuple[asyncio.DatagramTransport, TuyaUDPDiscovery]] = []
         self._discovery_callback = self._schedule_discovery_trigger
         self._cleanup_task: asyncio.Task[None] | None = None
@@ -263,7 +252,7 @@ class KKTKolbeDiscovery(ServiceListener):
     async def async_discover_devices(self, timeout: int = 6) -> dict[str, dict[str, Any]]:
         """Discover devices and return discovered devices dict."""
         # Start discovery if not already running
-        if not self._browsers and not self._udp_listeners:
+        if not self._udp_listeners:
             await self.async_start()
 
         # Wait for discovery to find devices
@@ -322,25 +311,15 @@ class KKTKolbeDiscovery(ServiceListener):
                 _LOGGER.error(f"Error in periodic device cleanup: {e}")
 
     async def async_start(self) -> None:
-        """Start mDNS and UDP discovery."""
+        """Start UDP discovery."""
         try:
             # Skip if already started
-            if self._browsers or self._udp_listeners:
+            if self._udp_listeners:
                 _LOGGER.debug("Discovery already started, skipping")
                 return
 
             # Clean up any stale devices from previous runs
             self._cleanup_stale_devices()
-
-            # Start mDNS discovery using Home Assistant's shared instance
-            from homeassistant.components import zeroconf as ha_zeroconf
-
-            self._zeroconf = await ha_zeroconf.async_get_async_instance(self.hass)
-
-            for service_type in TUYA_SERVICE_TYPES:
-                _LOGGER.debug(f"Starting browser for service type: {service_type}")
-                browser = ServiceBrowser(self._zeroconf.zeroconf, service_type, self)
-                self._browsers.append(browser)
 
             # Start UDP discovery (like Local Tuya)
             # NOTE: If Local Tuya is running, UDP discovery will be disabled
@@ -384,7 +363,7 @@ class KKTKolbeDiscovery(ServiceListener):
                 _LOGGER.warning(
                     "UDP discovery disabled: Ports 6666/6667 in use. "
                     "This is normal if Local Tuya integration is running. "
-                    "mDNS discovery will continue working."
+                    "mDNS discovery by Home Assistant keeps working."
                 )
 
         except Exception as e:
@@ -440,22 +419,13 @@ class KKTKolbeDiscovery(ServiceListener):
             _LOGGER.error(f"Failed to schedule discovery trigger: {e}")
 
     async def async_stop(self) -> None:
-        """Stop mDNS and UDP discovery."""
+        """Stop UDP discovery."""
         # Cancel periodic cleanup task
         if self._cleanup_task and not self._cleanup_task.done():
             self._cleanup_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._cleanup_task
             self._cleanup_task = None
-
-        # Stop mDNS browsers
-        for browser in self._browsers:
-            browser.cancel()
-        self._browsers.clear()
-
-        # Don't close the shared zeroconf instance, just clear our reference
-        if self._zeroconf:
-            self._zeroconf = None
 
         # Stop UDP listeners
         for transport, _protocol in self._udp_listeners:
@@ -466,201 +436,7 @@ class KKTKolbeDiscovery(ServiceListener):
         self.discovered_devices.clear()
         self._device_last_seen.clear()
 
-        _LOGGER.info("Stopped KKT Kolbe discovery (mDNS and UDP)")
-
-    def add_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-        """Called when a service is discovered."""
-        try:
-            # Use call_soon_threadsafe since this is called from zeroconf thread
-            loop = self.hass.loop
-            loop.call_soon_threadsafe(lambda: self.hass.async_create_task(self._async_add_service(zc, type_, name)))
-        except Exception as e:
-            _LOGGER.error(f"Failed to schedule async service addition: {e}")
-
-    async def _async_add_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-        """Handle discovered service asynchronously."""
-        try:
-            # Use AsyncServiceInfo for proper async context
-            async_service_info = AsyncServiceInfo(type_, name)
-            await async_service_info.async_request(zc, timeout=3000)
-            info = async_service_info
-
-            if not info:
-                return
-
-            # Check if this looks like a KKT Kolbe device
-            if not self._is_kkt_device(info):
-                return
-
-            device_info = self._extract_device_info(info)
-            if device_info:
-                device_id = device_info.get("device_id")
-                if device_id:
-                    self.discovered_devices[device_id] = device_info
-                    self._update_device_last_seen(device_id)
-
-                    # Trigger Home Assistant discovery flow
-                    await self._async_trigger_discovery(device_info)
-
-                    # Rate-limited log for mDNS discoveries
-                    if _should_log(f"mdns_discover_{device_id}"):
-                        _LOGGER.info(f"Discovered KKT device via mDNS: {device_id[:8]}... at {device_info.get('ip')}")
-
-        except Exception as e:
-            _LOGGER.error(f"Error processing discovered service {name}: {e}")
-
-    def _is_kkt_device(self, info: AsyncServiceInfo) -> bool:
-        """Check if the discovered device is a KKT Kolbe device."""
-        if not info:
-            return False
-
-        # Removed verbose debug log
-
-        # Extract device ID from TXT records first
-        device_id = None
-        if hasattr(info, "properties") and info.properties:
-            for key, value in info.properties.items():
-                try:
-                    if key is None or value is None:
-                        continue
-                    key_str = key.decode("utf-8").lower()
-                    value_str = value.decode("utf-8")
-                    if key_str in ["id", "devid", "device_id"]:
-                        device_id = value_str
-                        break
-                except UnicodeDecodeError, AttributeError:
-                    continue
-
-        # Check if device ID matches Tuya pattern
-        if device_id and device_id.startswith("bf") and len(device_id) >= 20:
-            return self._check_tuya_device_info(info)
-
-        # Fallback: Check service name for Tuya pattern (less reliable)
-        name_lower = info.name.lower()
-        if name_lower.startswith("bf") and len(name_lower) >= 20:
-            return self._check_tuya_device_info(info)
-
-        # Check device name for KKT patterns (fallback)
-        for pattern in KKT_PATTERNS:
-            if pattern in name_lower:
-                return True
-
-        # Check TXT records for device information
-        if hasattr(info, "properties") and info.properties:
-            txt_data = {}
-            for key, value in info.properties.items():
-                try:
-                    if key is None or value is None:
-                        continue
-                    key_str = key.decode("utf-8").lower()
-                    value_str = value.decode("utf-8").lower()
-                    txt_data[key_str] = value_str
-                except UnicodeDecodeError, AttributeError:
-                    continue
-
-            # Look for KKT/Kolbe in TXT records
-            for txt_key, txt_value in txt_data.items():
-                if any(pattern in txt_value for pattern in KKT_PATTERNS):
-                    return True
-                if any(pattern in txt_key for pattern in KKT_PATTERNS):
-                    return True
-
-            # Check for known model IDs
-            model = txt_data.get("model", "") or txt_data.get("md", "")
-            if model in MODELS:
-                return True
-
-            # Also check device ID patterns if available
-            device_id = txt_data.get("id", "") or txt_data.get("devid", "") or txt_data.get("device_id", "")
-
-        return False
-
-    def _check_tuya_device_info(self, info: AsyncServiceInfo) -> bool:
-        """Check if a Tuya device is a KKT Kolbe device by TXT records.
-
-        IMPORTANT: Device IDs change when re-adding devices to Tuya/SmartLife,
-        so we identify KKT devices by model/product_id, NOT by device ID.
-        """
-        if not hasattr(info, "properties") or not info.properties:
-            return False
-
-        txt_data = {}
-        for key, value in info.properties.items():
-            try:
-                if key is None or value is None:
-                    continue
-                key_str = key.decode("utf-8").lower()
-                value_str = value.decode("utf-8")
-                txt_data[key_str] = value_str
-            except UnicodeDecodeError, AttributeError:
-                continue
-
-        # Check for known model IDs in TXT records
-        model = txt_data.get("model", "") or txt_data.get("md", "") or txt_data.get("productid", "")
-        product_key = txt_data.get("productkey", "") or txt_data.get("product_key", "")
-
-        # Build known IDs dynamically from KNOWN_DEVICES (single source of truth)
-        known_product_ids = _get_known_product_ids()
-
-        # Check if this matches known KKT models
-        if model in MODELS:
-            return True
-
-        # Check product key/ID
-        if product_key and product_key.lower() in known_product_ids:
-            return True
-
-        # Check model against known product IDs
-        if model and model.lower() in known_product_ids:
-            return True
-
-        # Do NOT use device ID prefix matching - device IDs are not stable!
-        # Devices change ID when re-added to Tuya/SmartLife
-
-        return False
-
-    def _extract_device_info(self, info: AsyncServiceInfo) -> dict[str, Any] | None:
-        """Extract device information from mDNS record."""
-        if not info:
-            return None
-
-        device_info = {
-            "name": info.name,
-            "ip": str(info.parsed_addresses()[0]) if info.parsed_addresses() else None,  # Use consistent "ip" key
-            "port": info.port,
-        }
-
-        # Extract TXT record information
-        if hasattr(info, "properties") and info.properties:
-            for key, value in info.properties.items():
-                try:
-                    # Handle None values gracefully
-                    if key is None or value is None:
-                        continue
-
-                    key_str = key.decode("utf-8")
-                    value_str = value.decode("utf-8")
-
-                    # Common Tuya device properties
-                    if key_str.lower() in ["id", "devid", "device_id"]:
-                        device_info["device_id"] = value_str
-                    elif key_str.lower() in ["model", "md"]:
-                        device_info["model"] = value_str
-                    elif key_str.lower() in ["version", "ver"]:
-                        device_info["version"] = value_str
-                    elif key_str.lower() in ["manufacturer", "mfg"]:
-                        device_info["manufacturer"] = value_str
-
-                except UnicodeDecodeError, AttributeError:
-                    continue
-
-        # Determine device type from model
-        model = device_info.get("model", "")
-        if model in MODELS:
-            device_info["device_type"] = MODELS[model]["category"]
-            device_info["product_name"] = MODELS[model]["name"]
-
-        return device_info if device_info.get("ip") else None
+        _LOGGER.info("Stopped KKT Kolbe UDP discovery")
 
     async def _async_trigger_discovery(self, device_info: dict[str, Any]) -> None:
         """Trigger Home Assistant discovery flow."""
@@ -678,7 +454,7 @@ class KKTKolbeDiscovery(ServiceListener):
                 "device_id": device_id,
                 "model": device_info.get("model"),
                 "name": device_info.get("product_name", device_info["name"]),
-                "discovered_via": device_info.get("discovered_via", "mDNS"),
+                "discovered_via": device_info.get("discovered_via", "UDP"),
             }
 
             # Create a unique identifier for this discovery
@@ -785,70 +561,13 @@ class KKTKolbeDiscovery(ServiceListener):
                 _LOGGER.error("Failed to create repair issue: %s", e)
             return
 
-    def remove_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-        """Called when a service is removed."""
-        # Could implement device removal logic here
-
-    def update_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-        """Called when a service is updated - Gold Tier: Update IP address if changed."""
-        try:
-            # Use call_soon_threadsafe since this is called from zeroconf thread
-            loop = self.hass.loop
-            loop.call_soon_threadsafe(lambda: self.hass.async_create_task(self._async_update_service(zc, type_, name)))
-        except Exception as e:
-            _LOGGER.error(f"Failed to schedule async service update: {e}")
-
-    async def _async_update_service(self, zc: Zeroconf, type_: str, name: str) -> None:
-        """Handle service update - Update IP address in config entry if changed."""
-        try:
-            # Get updated service info
-            async_service_info = AsyncServiceInfo(type_, name)
-            await async_service_info.async_request(zc, timeout=3000)
-            info = async_service_info
-
-            if not info or not info.parsed_addresses():
-                return
-
-            # Extract device info
-            device_id = None
-            if hasattr(info, "properties") and info.properties:
-                for key, value in info.properties.items():
-                    try:
-                        if key is None or value is None:
-                            continue
-                        key_str = key.decode("utf-8").lower()
-                        value_str = value.decode("utf-8")
-                        if key_str in ["id", "devid", "device_id"]:
-                            device_id = value_str
-                            break
-                    except UnicodeDecodeError, AttributeError:
-                        continue
-
-            if not device_id:
-                return
-
-            # Get new IP address
-            new_ip = str(info.parsed_addresses()[0])
-
-            # Store the new address on the device's entry and reload it
-            from .helpers.entries import async_update_device_ip
-
-            async_update_device_ip(self.hass, device_id, new_ip)
-
-            # Also update discovered devices cache
-            if device_id in self.discovered_devices:
-                self.discovered_devices[device_id]["ip"] = new_ip
-
-        except Exception as e:
-            _LOGGER.error(f"Error updating service {name}: {e}", exc_info=True)
-
 
 # Global discovery instance
 _discovery_instance: KKTKolbeDiscovery | None = None
 
 
 async def async_start_discovery(hass: HomeAssistant) -> None:
-    """Start the mDNS discovery service."""
+    """Start the UDP discovery service."""
     global _discovery_instance
 
     if _discovery_instance is None:
@@ -857,12 +576,36 @@ async def async_start_discovery(hass: HomeAssistant) -> None:
 
 
 async def async_stop_discovery() -> None:
-    """Stop the mDNS discovery service."""
+    """Stop the UDP discovery service."""
     global _discovery_instance
 
     if _discovery_instance:
         await _discovery_instance.async_stop()
         _discovery_instance = None
+
+
+@callback
+def async_record_mdns_device(device_id: str, host: str | None) -> None:
+    """Note a device that Home Assistant's mDNS browser announced.
+
+    Called by the config flow's zeroconf step, so the setup steps that list
+    devices found on the network also show mDNS-only devices.
+    """
+    if _discovery_instance is None or not host:
+        return
+    known = _discovery_instance.discovered_devices.get(device_id)
+    if known is not None:
+        known["ip"] = host
+    else:
+        _discovery_instance.discovered_devices[device_id] = {
+            "device_id": device_id,
+            "ip": host,
+            "name": f"KKT Device {device_id}",
+            "discovered_via": "mDNS",
+            "product_name": "KKT Kolbe Device",
+            "device_type": "auto",
+        }
+    _discovery_instance._update_device_last_seen(device_id)
 
 
 def get_discovered_devices() -> dict[str, dict[str, Any]]:
@@ -977,123 +720,3 @@ async def _active_probe_3_5_devices(loop: asyncio.AbstractEventLoop, interval: f
         if transport is not None:
             with contextlib.suppress(Exception):
                 transport.close()
-
-
-def add_test_device(host: str | None = None, device_id: str | None = None) -> None:
-    """Add a test device for debugging (development only).
-
-    Args:
-        host: IP address of the test device (default: 192.168.2.43)
-        device_id: Device ID to use (default: bf735dfe2ad64fba7cpyhn)
-    """
-    global _discovery_instance
-
-    if _discovery_instance:
-        # Use provided values or real defaults based on user's actual device
-        test_device = {
-            "device_id": device_id or "bf735dfe2ad64fba7cpyhn",  # User's actual device ID
-            "ip": host or "192.168.2.43",  # User's actual IP - use consistent "ip" key
-            "name": "Test KKT HERMES & STYLE",
-            "model": "e1k6i0zo",
-            "device_type": "hood",
-            "product_name": "Test HERMES & STYLE",
-            "discovered_via": "test_simulation",
-        }
-        _discovery_instance.discovered_devices["test_device"] = test_device
-        _LOGGER.warning(f"Added test device for debugging: {test_device['ip']} / {test_device['device_id'][:10]}...")
-
-
-async def debug_scan_network() -> dict[str, Any]:
-    """Scan network for mDNS services and test UDP discovery (debugging only)."""
-    global _discovery_instance
-
-    try:
-        results: dict[str, Any] = {"mDNS_services": {}, "UDP_discovery": {}, "discovery_status": {}}
-
-        # mDNS Scan
-        try:
-            # Use the existing discovery instance's zeroconf if available
-            if _discovery_instance and _discovery_instance._zeroconf:
-                zeroconf = _discovery_instance._zeroconf.zeroconf
-
-                common_services = [
-                    "_http._tcp.local.",
-                    "_https._tcp.local.",
-                    "_device._tcp.local.",
-                    "_tuya._tcp.local.",
-                    "_smartlife._tcp.local.",
-                    "_iot._tcp.local.",
-                    "_homekit._tcp.local.",
-                    "_miio._tcp.local.",
-                ]
-
-                for service_type in common_services:
-                    try:
-                        async_service_info = AsyncServiceInfo(service_type, service_type)
-                        await async_service_info.async_request(zeroconf, timeout=2000)
-                        service_info = async_service_info
-
-                        if service_info:
-                            results["mDNS_services"][service_type] = [str(service_info)]
-                    except Exception as e:
-                        _LOGGER.debug(f"Failed to get service info for {service_type}: {e}")
-            else:
-                results["mDNS_services"]["error"] = ["Discovery service not active"]
-        except Exception as e:
-            results["mDNS_services"]["error"] = [f"mDNS scan failed: {e}"]
-
-        # UDP Discovery Test
-        try:
-            udp_devices = []
-
-            # Quick UDP discovery test
-            loop = asyncio.get_running_loop()
-
-            async def test_udp_listener() -> list[dict[str, Any]]:
-                discovered: list[dict[str, Any]] = []
-
-                def device_callback(device_info: dict[str, Any]) -> None:
-                    discovered.append(device_info)
-
-                listeners = []
-                for port in UDP_PORTS:
-                    try:
-                        transport, protocol = await loop.create_datagram_endpoint(
-                            lambda: TuyaUDPDiscovery(device_callback),
-                            local_addr=("0.0.0.0", port),
-                            allow_broadcast=True,
-                        )
-                        listeners.append((transport, protocol))
-                    except Exception as e:
-                        _LOGGER.debug(f"Failed to bind UDP port {port}: {e}")
-
-                # Wait 3 seconds for broadcasts
-                await asyncio.sleep(3)
-
-                # Close listeners
-                for transport, _protocol in listeners:
-                    transport.close()
-
-                return discovered
-
-            udp_devices = await test_udp_listener()
-            results["UDP_discovery"]["devices_found"] = len(udp_devices)
-            results["UDP_discovery"]["devices"] = udp_devices
-
-        except Exception as e:
-            results["UDP_discovery"]["error"] = f"UDP test failed: {e}"
-
-        # Discovery status
-        if _discovery_instance:
-            results["discovery_status"]["active"] = True
-            results["discovery_status"]["mDNS_browsers"] = len(_discovery_instance._browsers)
-            results["discovery_status"]["UDP_listeners"] = len(_discovery_instance._udp_listeners)
-            results["discovery_status"]["discovered_devices"] = len(_discovery_instance.discovered_devices)
-        else:
-            results["discovery_status"]["active"] = False
-
-        return results
-
-    except Exception as e:
-        _LOGGER.error(f"Network scan failed: {e}")
-        return {"error": f"Debug scan failed: {e}"}

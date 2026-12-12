@@ -118,7 +118,7 @@ custom_components/kkt_kolbe/
 ├── __init__.py         # Integration setup & platform loading
 ├── config_flow.py      # UI configuration flow
 ├── tuya_device.py      # Tuya communication layer
-├── discovery.py        # Device discovery (mDNS/UDP)
+├── discovery.py        # Device discovery (UDP; mDNS comes from HA via manifest zeroconf)
 └── platforms/
     ├── fan.py          # Fan entities
     ├── light.py        # Light entities
