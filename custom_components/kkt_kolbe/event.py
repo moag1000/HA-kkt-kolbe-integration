@@ -250,10 +250,8 @@ class KKTKolbeDeviceEvent(CoordinatorEntity, EventEntity):
                 continue
             for zone in COOKTOP_ZONES:
                 key = dp * 100 + zone
-                try:
-                    has_error = bool(extract_zone_bit_from_bitfield(raw, zone))
-                except Exception:
-                    continue
+                # Undecodable data reads as "no error" (logged by the helper)
+                has_error = extract_zone_bit_from_bitfield(raw, zone)
                 previous = self._last_values.get(key)
                 if previous is False and has_error:
                     trigger(EVENT_ZONE_ERROR, {"zone": zone, "data_point": dp})
