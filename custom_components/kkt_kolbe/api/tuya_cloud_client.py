@@ -10,6 +10,8 @@ import logging
 import time
 import uuid
 from collections import deque
+from datetime import UTC
+from datetime import datetime
 from typing import Any
 
 import aiohttp
@@ -337,6 +339,18 @@ class TuyaCloudClient:
 
         _LOGGER.info("Successfully authenticated with Tuya Cloud API")
         return self._access_token
+
+    @property
+    def is_authenticated(self) -> bool:
+        """Return True while the client holds an access token that has not expired."""
+        return bool(self._access_token and self._token_expires_at and time.time() < self._token_expires_at)
+
+    @property
+    def token_expires_at(self) -> datetime | None:
+        """Return when the current access token expires (UTC), if there is one."""
+        if not self._access_token or not self._token_expires_at:
+            return None
+        return datetime.fromtimestamp(self._token_expires_at, tz=UTC)
 
     async def _ensure_authenticated(self) -> None:
         """Ensure we have a valid access token."""

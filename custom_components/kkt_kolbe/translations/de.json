@@ -355,7 +355,8 @@
         "cannot_connect": "Keine Verbindung zur SmartLife-Cloud. Bitte später erneut versuchen.",
         "no_kkt_devices_found": "Das Konto enthält kein KKT-Kolbe-Gerät.",
         "all_devices_configured": "Alle KKT-Kolbe-Geräte des Kontos sind bereits hinzugefügt.",
-        "smartlife_not_authenticated": "Die SmartLife-Anmeldung des Kontos funktioniert nicht mehr. Bitte über Neu konfigurieren am Konto erneut anmelden."
+        "smartlife_not_authenticated": "Die SmartLife-Anmeldung des Kontos funktioniert nicht mehr. Bitte über Neu konfigurieren am Konto erneut anmelden.",
+        "reconfigure_successful": "Gespeichert. Das Gerät wird neu geladen."
       }
     }
   },

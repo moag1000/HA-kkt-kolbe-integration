@@ -21,12 +21,14 @@ den Skills unter `.claude/skills/`. Stand: 4.13.0 (Dezember 2026).
 - Mindestversion Home Assistant **2026.9.0** (`hacs.json`), Python **3.14**.
 - Tests gegen `pytest-homeassistant-custom-component==0.13.375` (= HA 2026.10.4). Das
   Paket pinnt HA; Mindestversion in `hacs.json` und Testpaket gemeinsam anheben
-  (Skill `ha-version-bump`).
+  (Skill `ha-version-bump`). Ein zweiter CI-Job (`test-minimum` in `validate.yml`)
+  testet gegen die Mindestversion (`MIN_TEST_PACKAGE` 0.13.363 = HA 2026.9.0).
 - CI: `lint.yml` (ruff check + ruff format --check, mypy **strict**), `validate.yml`
   (JSON/YAML, HACS, hassfest, pytest mit Coverage), `release.yml` (baut das HACS-Zip beim
   veröffentlichten Release, Tag muss gleich `manifest.json`-Version sein).
 - Dependabot (`.github/dependabot.yml`): Actions und pip, pip-Updates gruppiert,
   `zeroconf` ignoriert (kommt über HA).
+- Admin-Actions: `update_local_key` (ändert Zugangsdaten) nur für Administratoren.
 - Config Entry **VERSION 3, MINOR_VERSION 1**. Nach der Migration auf 3 startet keine
   ältere Version mehr (Downgrade-Schutz in `async_migrate_entry`).
 

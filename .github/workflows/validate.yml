@@ -77,3 +77,30 @@ jobs:
 
       - name: Run tests
         run: pytest tests/ -v --cov=custom_components/kkt_kolbe --cov-report=term-missing
+
+  test-minimum:
+    name: Python Tests (minimum HA version)
+    runs-on: ubuntu-latest
+    env:
+      # pytest-homeassistant-custom-component pins one HA version:
+      # 0.13.363 = HA 2026.9.0, the minimum in hacs.json. Raise both together.
+      MIN_TEST_PACKAGE: "0.13.363"
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          sed "s/^pytest-homeassistant-custom-component==.*/pytest-homeassistant-custom-component==${MIN_TEST_PACKAGE}/" \
+            requirements_test.txt > "${RUNNER_TEMP}/requirements_min.txt"
+          pip install -r "${RUNNER_TEMP}/requirements_min.txt"
+
+      - name: Run tests
+        run: pytest tests/ -q

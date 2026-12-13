@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Action „Local Key aktualisieren“ nur für Administratoren**: `kkt_kolbe.update_local_key` speichert neue Zugangsdaten im Eintrag. Nicht-Administratoren bekommen jetzt „nicht berechtigt“ statt den Key ändern zu können.
+
+### Fixed
+
+- **„Gespeichert“-Meldung beim Neu-Konfigurieren eines SmartLife-Geräts auf Home Assistant 2026.9**: Dort fehlte der Text, nach dem Speichern stand nur `reconfigure_successful` im Dialog. Ab 2026.10 brachte Home Assistant den Text selbst mit.
+- **Sensor „Cloud-API verbunden“ (Tuya IoT Platform)**: zeigt die Ablaufzeit des Tokens als Zeitstempel statt als rohe Zahl (Sekunden seit 1970) und geht bei abgelaufenem Token auf „getrennt“.
+
 ## [4.13.0] - 2026-12-12
 
 ### Changed
