@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Geräte werden nicht mehr nach 30 Tagen offline gelöscht**: Seit 4.9.0 löschte ein Hintergrund-Job einmal am Tag jedes KKT-Gerät, dessen Entitäten seit über 30 Tagen nicht erreichbar waren, zum Beispiel ein Kochfeld, das über den Urlaub an der Sicherung aus war, wenn Home Assistant in der Zeit durchlief. Mit dem Gerät verschwanden eigene Namen, Bereiche und Geräte-Automationen; beim nächsten Kontakt legte die Integration es als neues Gerät an. Der Job ist entfernt. Geräte, die du wirklich nicht mehr nutzt, löschst du wie gewohnt selbst (Gerät eines SmartLife-Kontos: Untereintrag entfernen; sonst Eintrag löschen).
+
 ## [4.13.0] - 2026-12-12
 
 ### Changed

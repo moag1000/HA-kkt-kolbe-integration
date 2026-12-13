@@ -123,11 +123,10 @@
 - Wrong Tuya region/endpoint (allows region selection)
 - Local key expired (allows key update)
 
-### 21. ✅ `stale-devices` - Remove outdated devices
-**Status:** PASS
-**Evidence:** Stale device tracker implemented
-**Location:** `device_tracker.py` with automatic cleanup
-**Details:** Devices not seen for 30 days automatically removed, checked every 24 hours
+### 21. ⏳ `stale-devices` - Remove outdated devices
+**Status:** TODO
+**Evidence:** Deleting a SmartLife subentry removes its device; unused devices can be deleted manually (`async_remove_config_entry_device`)
+**Details:** Devices removed from the Tuya cloud account are not removed automatically yet. Offline devices are never removed automatically (the 30-day tracker from 4.x was removed, it deleted devices that were only switched off).
 
 ---
 
