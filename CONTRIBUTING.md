@@ -35,7 +35,7 @@ pytest tests/ -v
 ```
 
 ### Code Standards
-- Python 3.12+
+- Python 3.14 (Home Assistant ab 2026.9)
 - Type Hints verwenden
 - Home Assistant [Development Standards](https://developers.home-assistant.io/) folgen
 - Tests für neue Features
