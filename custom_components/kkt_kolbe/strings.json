@@ -355,7 +355,8 @@
         "cannot_connect": "No connection to the SmartLife cloud. Try again later.",
         "no_kkt_devices_found": "The account has no KKT Kolbe device.",
         "all_devices_configured": "All KKT Kolbe devices of the account are added already.",
-        "smartlife_not_authenticated": "The SmartLife login of the account no longer works. Log in again with Reconfigure on the account."
+        "smartlife_not_authenticated": "The SmartLife login of the account no longer works. Log in again with Reconfigure on the account.",
+        "reconfigure_successful": "Saved. The device is reloaded."
       }
     }
   },

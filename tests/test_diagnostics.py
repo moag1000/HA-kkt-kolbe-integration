@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.kkt_kolbe.const import DOMAIN
+from custom_components.kkt_kolbe.const import VERSION
 from custom_components.kkt_kolbe.coordinator import DeviceState
 from custom_components.kkt_kolbe.data import KKTKolbeRuntimeData
 from custom_components.kkt_kolbe.diagnostics import HA_MINIMUM_VERSION
@@ -111,6 +112,12 @@ async def test_diagnostics_show_product_and_min_version(hass: HomeAssistant) -> 
 def test_min_version_matches_hacs_json() -> None:
     with open("hacs.json", encoding="utf-8") as file:
         assert json.load(file)["homeassistant"] == HA_MINIMUM_VERSION
+
+
+def test_version_matches_manifest() -> None:
+    """Diagnostics and device info show const.VERSION; it must be the released one."""
+    with open("custom_components/kkt_kolbe/manifest.json", encoding="utf-8") as file:
+        assert json.load(file)["version"] == VERSION
 
 
 @pytest.mark.asyncio

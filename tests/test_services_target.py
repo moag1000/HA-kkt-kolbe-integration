@@ -18,9 +18,11 @@ import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_ACCESS_TOKEN
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import Context
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -378,6 +380,20 @@ async def test_update_local_key_requires_a_device(hass: HomeAssistant, devices) 
     assert err.value.translation_key == "target_required"
     with pytest.raises(vol.Invalid):
         await _call(hass, "update_local_key", {"local_key": "short"}, target={"device_id": _device_id(hass, HOOD_ID)})
+
+
+async def test_update_local_key_is_admin_only(hass: HomeAssistant, devices, hass_read_only_user) -> None:
+    """Storing a new local key changes credentials: non-admin users are refused."""
+    hood = devices["hood"]
+    with pytest.raises(Unauthorized):
+        await _call(
+            hass,
+            "update_local_key",
+            {"local_key": "fedcba0987654321"},
+            target={"device_id": _device_id(hass, HOOD_ID)},
+            context=Context(user_id=hass_read_only_user.id),
+        )
+    assert hood.data["local_key"] == "1234567890abcdef"
 
 
 # --- Integration-wide actions (no target) ----------------------------------

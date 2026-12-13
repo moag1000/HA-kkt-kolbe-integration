@@ -16,6 +16,9 @@ description: Mindestversion von Home Assistant bzw. das Testpaket pytest-homeass
   nur anheben, wenn Code neue APIs braucht; dann auch Diagnose/README und CHANGELOG
   („Mindestversion jetzt …“). Python-Version in `pyproject.toml` (`requires-python`,
   ruff `target-version`, mypy `python_version`) und in allen drei Workflows gemeinsam.
+- Wird die Mindestversion angehoben: `MIN_TEST_PACKAGE` im Job `test-minimum`
+  (`validate.yml`) auf das Testpaket setzen, das genau diese HA-Version pinnt
+  (PyPI `requires_dist` der Paketversionen prüfen).
 - Dependabot ignoriert `zeroconf`; Testabhängigkeiten werden gruppiert.
 
 ## 3. Bekannte Umstellungen (schon erledigt, nicht rückgängig machen)

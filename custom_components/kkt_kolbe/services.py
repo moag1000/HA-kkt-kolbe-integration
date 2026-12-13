@@ -570,7 +570,10 @@ async def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN, SERVICE_RESET_FILTER_TIMER, async_reset_filter_timer, RESET_FILTER_TIMER_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_RECONNECT_DEVICE, handle_reconnect_device, RECONNECT_DEVICE_SCHEMA)
-    hass.services.async_register(DOMAIN, SERVICE_UPDATE_LOCAL_KEY, handle_update_local_key, UPDATE_LOCAL_KEY_SCHEMA)
+    # Changes the stored device credentials: only administrators may call it
+    service_helper.async_register_admin_service(
+        hass, DOMAIN, SERVICE_UPDATE_LOCAL_KEY, handle_update_local_key, UPDATE_LOCAL_KEY_SCHEMA
+    )
     hass.services.async_register(
         DOMAIN,
         SERVICE_GET_CONNECTION_STATUS,

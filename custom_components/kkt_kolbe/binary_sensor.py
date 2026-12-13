@@ -289,7 +289,6 @@ class KKTKolbeAPIStatusSensor(CoordinatorEntity["KKTCoordinator"], BinarySensorE
         super().__init__(coordinator)
         self._entry = entry
         self._device_id = entry.data.get("device_id", "unknown")
-        self._api_status: bool = False
         self._last_check_error: str | None = None
 
         # Set unique ID
@@ -311,16 +310,7 @@ class KKTKolbeAPIStatusSensor(CoordinatorEntity["KKTCoordinator"], BinarySensorE
         if not runtime_data.api_client:
             return False
 
-        # Check if API client has authentication status
-        if hasattr(runtime_data.api_client, "is_authenticated"):
-            return bool(runtime_data.api_client.is_authenticated)
-
-        # Check if API client has token
-        if hasattr(runtime_data.api_client, "_access_token"):
-            return bool(runtime_data.api_client._access_token)
-
-        # Fallback: assume connected if client exists and coordinator works
-        return bool(self.coordinator.last_update_success)
+        return runtime_data.api_client.is_authenticated
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -335,13 +325,8 @@ class KKTKolbeAPIStatusSensor(CoordinatorEntity["KKTCoordinator"], BinarySensorE
             endpoint = self._entry.data.get("api_endpoint", "unknown")
             attrs["api_endpoint"] = endpoint
 
-            # Add token expiry if available
-            if hasattr(runtime_data.api_client, "_token_expires_at"):
-                expires_at = runtime_data.api_client._token_expires_at
-                if expires_at:
-                    attrs["token_expires_at"] = (
-                        expires_at.isoformat() if hasattr(expires_at, "isoformat") else str(expires_at)
-                    )
+            if (expires_at := runtime_data.api_client.token_expires_at) is not None:
+                attrs["token_expires_at"] = expires_at.isoformat()
 
         if self._last_check_error:
             attrs["last_error"] = self._last_check_error
