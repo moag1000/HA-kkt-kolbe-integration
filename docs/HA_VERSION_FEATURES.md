@@ -65,100 +65,29 @@ Wird verwendet um die Mindestversion der Integration schrittweise anzuheben.
 
 ---
 
-## Geplante Versionsanhebung
-
-### Phase 1: v3.0.0 - Mindestversion 2024.6
-**Neue Features:**
-- `_unrecorded_attributes` für weniger DB-Last
-- `model` ID für Geräte
-- Konsistente `entity_category` Verwendung
-
-**manifest.json:**
-```json
-{
-  "homeassistant": "2024.6.0"
-}
-```
-
-**Änderungen:**
-- [ ] `_unrecorded_attributes` zu allen Entities hinzufügen
-- [ ] `model` zu Device Info hinzufügen
-- [ ] Alle Entities auf korrekte `entity_category` prüfen
+### Home Assistant 2026.x (für diese Integration relevant)
+- **2026.3** - Lokale Brand-Bilder (`custom_components/<domain>/brand/`) werden angezeigt und haben Vorrang
+- **2026.8** - Device Registry: `DeviceEntry.config_entry_id`, `async_get_device_by_identifier()` statt `async_get_device()`
+- **2026.9** - Schema-Validierung mit [probatio](https://developers.home-assistant.io/blog/2026/09/30/probatio-validation-engine) statt voluptuous; Python 3.14
+- **2026.11** - Karten zeigen „Gerätename + Entitätsname“: Hauptentität eines Geräts mit `name=None`
+- **2026.12** - Config-Entry-Update-Listener zusammen mit `async_update_reload_and_abort` bzw. `_abort_if_unique_id_configured(updates=...)` ist ein Fehler → `OptionsFlowWithReload`
+- **Config Subentries** - Konto als Eintrag, Geräte als Untereinträge (in dieser Integration seit 4.13.0, Config Entry Version 3)
 
 ---
 
-### Phase 2: v3.1.0 - Mindestversion 2024.10
-**Neue Features:**
-- Button Entity Classification (DIAGNOSTIC für Identify-Buttons)
-- Modernere Entity-Struktur
+## Versionsgeschichte der Mindestversion
 
-**manifest.json:**
-```json
-{
-  "homeassistant": "2024.10.0"
-}
-```
+Die frühere schrittweise Planung (Phasen v3.0 bis v3.4) ist abgeschlossen.
 
-**Änderungen:**
-- [ ] Alle Button Entities mit korrekter Classification
-- [ ] Entity Descriptions für bessere Code-Struktur
+| Integration | Mindestversion HA | Python |
+|-------------|-------------------|--------|
+| bis 4.8.0 | 2025.12 | 3.13 |
+| ab 4.9.0 | 2026.9.0 | 3.14 |
 
----
-
-### Phase 3: v3.2.0 - Mindestversion 2025.1
-**Neue Features:**
-- `suggested_display_precision` für alle Sensoren
-- `has_entity_name = True` für alle Entities
-- `translation_key` für Entity-Namen aus Übersetzungen
-
-**manifest.json:**
-```json
-{
-  "homeassistant": "2025.1.0"
-}
-```
-
-**Änderungen:**
-- [ ] `suggested_display_precision` für Timer, Filter-Tage, etc.
-- [ ] `has_entity_name = True` für alle Entity-Klassen
-- [ ] `translation_key` statt hardcoded Namen
-- [ ] strings.json mit Entity-Übersetzungen erweitern
-
----
-
-### Phase 4: v3.3.0 - Mindestversion 2025.6
-**Neue Features:**
-- `retry_after` im DataUpdateCoordinator
-- Besseres Error Handling
-
-**manifest.json:**
-```json
-{
-  "homeassistant": "2025.6.0"
-}
-```
-
-**Änderungen:**
-- [ ] Coordinator mit `retry_after` für API Rate-Limiting
-- [ ] Verbessertes Error Handling mit spezifischen Exceptions
-
----
-
-### Phase 5: v3.4.0 - Mindestversion 2025.12
-**Neue Features:**
-- Labs Framework für experimentelle Features
-- Service Translation Placeholders
-
-**manifest.json:**
-```json
-{
-  "homeassistant": "2025.12.0"
-}
-```
-
-**Änderungen:**
-- [ ] Labs Integration für experimentelle Features (z.B. erweiterte RGB-Steuerung)
-- [ ] Dynamische Service-Beschreibungen
+Aktueller Stand und Vorgehen beim Anheben: `CLAUDE.md` (Abschnitt „Baseline“) und
+`.claude/skills/ha-version-bump/SKILL.md`. Die Mindestversion steht in `hacs.json`, das
+Testpaket `pytest-homeassistant-custom-component` in `requirements_test.txt` pinnt die
+getestete HA-Version.
 
 ---
 
@@ -190,4 +119,4 @@ Wenn die HA-Version niedriger ist als die Mindestversion:
 
 ---
 
-*Letzte Aktualisierung: Dezember 2025*
+*Letzte Aktualisierung: Dezember 2026*

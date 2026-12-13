@@ -152,9 +152,10 @@ rules:
   test-coverage:
     status: todo
     comment: >-
-      Rule asks for >95 % line coverage. Currently about 67 % (pytest --cov,
-      Dec 2026). Weakest: discovery.py (mDNS/UDP scan), tuya_device.py (local
-      protocol), smart_discovery.py, icon_downloader.py.
+      Rule asks for >95 % line coverage. Currently 76 % (pytest --cov,
+      625 tests, 2026-12-13). Weakest: helpers/icon_downloader.py (24 %),
+      repairs.py (37 %), tuya_device.py (44 %, local protocol),
+      clients/tuya_sharing_client.py (50 %), device_types.py (52 %).
 
   # Platinum tier
   async-dependency:
