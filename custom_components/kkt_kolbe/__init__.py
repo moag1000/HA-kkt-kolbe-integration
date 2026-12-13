@@ -241,21 +241,14 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 
     await async_start_discovery(hass)
 
-    # Start stale device tracker (Gold Tier requirement)
-    from .device_tracker import async_start_tracker
-
-    await async_start_tracker(hass)
-
-    # Discovery and the stale device tracker are integration-wide, like the
-    # actions: they start here and stop with Home Assistant, not with a config
-    # entry. (Stopping them when the last device entry unloaded left them off
-    # for good after reloading that entry.)
+    # Discovery is integration-wide, like the actions: it starts here and
+    # stops with Home Assistant, not with a config entry. (Stopping it when the
+    # last device entry unloaded left it off for good after reloading that
+    # entry.)
     async def _async_stop_background_services(_event: Event) -> None:
-        from .device_tracker import async_stop_tracker
         from .discovery import async_stop_discovery
 
         await async_stop_discovery()
-        await async_stop_tracker()
 
     hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, _async_stop_background_services)
 

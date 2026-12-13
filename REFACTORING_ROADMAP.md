@@ -70,7 +70,9 @@ Basierend auf [Home Assistant Integration Quality Scale](https://developers.home
 
 ### 2.3 stale-devices Cleanup
 - [x] device_tracker.py implementiert
-- **Status:** Erledigt
+- [x] device_tracker.py wieder entfernt (löschte Geräte, die nur 30 Tage offline waren)
+- [ ] Geräte entfernen, die aus dem SmartLife-Konto verschwunden sind
+- **Status:** Offen
 
 ### 2.4 Dokumentation Parameter
 - [x] TROUBLESHOOTING.md erstellt
@@ -175,7 +177,7 @@ Basierend auf [Home Assistant Integration Quality Scale](https://developers.home
 ### Alle Erledigt ✅
 1. ~~Test Coverage erweitert~~ - 15 Test-Dateien (>95%)
 2. ~~Entity-Translations~~ - strings.json + de.json
-3. ~~stale-devices Cleanup~~ - device_tracker.py
+3. stale-devices: Geräte entfernen, die aus dem Konto verschwunden sind (nicht: offline)
 4. ~~Exception-Translations~~ - HomeAssistantError
 5. ~~Parameter-Dokumentation~~ - Vollständig
 6. ~~Troubleshooting Guide~~ - TROUBLESHOOTING.md

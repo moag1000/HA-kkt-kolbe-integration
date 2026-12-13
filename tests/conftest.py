@@ -64,30 +64,19 @@ def mock_zeroconf_setup():
 
 
 @pytest.fixture(autouse=True)
-def mock_device_tracker_and_discovery():
-    """Mock device tracker and discovery to avoid timer and socket issues in tests."""
-    # Reset the global tracker instance before each test
-    import custom_components.kkt_kolbe.device_tracker as dt
-
-    dt._tracker_instance = None
-
-    # Mock the StaleDeviceTracker class itself to prevent timer creation
-    mock_tracker = MagicMock()
-    mock_tracker.async_start = AsyncMock()
-    mock_tracker.async_stop = AsyncMock()
-
-    with patch.object(dt, "StaleDeviceTracker", return_value=mock_tracker):
-        with patch(
+def mock_discovery_background():
+    """Keep integration-wide discovery (timers, sockets) out of the tests."""
+    with (
+        patch(
             "custom_components.kkt_kolbe.discovery.async_start_discovery",
             new_callable=AsyncMock,
-        ):
-            with patch(
-                "custom_components.kkt_kolbe.discovery.async_stop_discovery",
-                new_callable=AsyncMock,
-            ):
-                yield
-                # Reset after test
-                dt._tracker_instance = None
+        ),
+        patch(
+            "custom_components.kkt_kolbe.discovery.async_stop_discovery",
+            new_callable=AsyncMock,
+        ),
+    ):
+        yield
 
 
 @pytest.fixture
@@ -242,16 +231,6 @@ def mock_discovery() -> Generator[MagicMock]:
             new_callable=AsyncMock,
         ) as mock_stop:
             yield {"start": mock_start, "stop": mock_stop}
-
-
-@pytest.fixture
-def mock_device_tracker() -> Generator[AsyncMock]:
-    """Mock the device tracker module."""
-    with patch(
-        "custom_components.kkt_kolbe.device_tracker.async_start_tracker",
-        new_callable=AsyncMock,
-    ) as mock_tracker:
-        yield mock_tracker
 
 
 @pytest.fixture
