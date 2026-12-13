@@ -24,17 +24,12 @@ async def test_async_setup(hass: HomeAssistant) -> None:
         "custom_components.kkt_kolbe.discovery.async_start_discovery",
         new_callable=AsyncMock,
     ) as mock_discovery:
-        with patch(
-            "custom_components.kkt_kolbe.device_tracker.async_start_tracker",
-            new_callable=AsyncMock,
-        ) as mock_tracker:
-            from custom_components.kkt_kolbe import async_setup
+        from custom_components.kkt_kolbe import async_setup
 
-            result = await async_setup(hass, {})
+        result = await async_setup(hass, {})
 
-            assert result is True
-            mock_discovery.assert_called_once_with(hass)
-            mock_tracker.assert_called_once_with(hass)
+        assert result is True
+        mock_discovery.assert_called_once_with(hass)
 
 
 @pytest.mark.asyncio
@@ -52,47 +47,43 @@ async def test_async_setup_entry_success(
         new_callable=AsyncMock,
     ):
         with patch(
-            "custom_components.kkt_kolbe.device_tracker.async_start_tracker",
-            new_callable=AsyncMock,
-        ):
+            "custom_components.kkt_kolbe.tuya_device.KKTKolbeTuyaDevice"
+        ) as mock_device_class:
+            mock_device = MagicMock()
+            mock_device.async_connect = AsyncMock()
+            mock_device.is_connected = True
+            mock_device_class.return_value = mock_device
+
             with patch(
-                "custom_components.kkt_kolbe.tuya_device.KKTKolbeTuyaDevice"
-            ) as mock_device_class:
-                mock_device = MagicMock()
-                mock_device.async_connect = AsyncMock()
-                mock_device.is_connected = True
-                mock_device_class.return_value = mock_device
+                "custom_components.kkt_kolbe.coordinator.KKTKolbeUpdateCoordinator"
+            ) as mock_coord_class:
+                mock_coord = MagicMock()
+                mock_coord.async_config_entry_first_refresh = AsyncMock()
+                mock_coord.async_refresh = AsyncMock()
+                mock_coord.data = {}
+                mock_coord.last_update_success = True
+                mock_coord.last_update_success_time = None
+                mock_coord_class.return_value = mock_coord
 
                 with patch(
-                    "custom_components.kkt_kolbe.coordinator.KKTKolbeUpdateCoordinator"
-                ) as mock_coord_class:
-                    mock_coord = MagicMock()
-                    mock_coord.async_config_entry_first_refresh = AsyncMock()
-                    mock_coord.async_refresh = AsyncMock()
-                    mock_coord.data = {}
-                    mock_coord.last_update_success = True
-                    mock_coord.last_update_success_time = None
-                    mock_coord_class.return_value = mock_coord
-
-                    with patch(
-                        "custom_components.kkt_kolbe.services.async_setup_services",
+                    "custom_components.kkt_kolbe.services.async_setup_services",
+                    new_callable=AsyncMock,
+                ):
+                    with patch.object(
+                        hass.config_entries,
+                        "async_forward_entry_setups",
                         new_callable=AsyncMock,
                     ):
-                        with patch.object(
-                            hass.config_entries,
-                            "async_forward_entry_setups",
-                            new_callable=AsyncMock,
-                        ):
-                            from custom_components.kkt_kolbe import async_setup_entry
+                        from custom_components.kkt_kolbe import async_setup_entry
 
-                            result = await async_setup_entry(hass, mock_config_entry)
+                        result = await async_setup_entry(hass, mock_config_entry)
 
-                            assert result is True
-                            # Timers registered via async_on_unload (offline monitor)
-                            await mock_config_entry._async_process_on_unload(hass)
-                            # State lives on runtime_data, not hass.data
-                            assert mock_config_entry.runtime_data.coordinator is mock_coord
-                            assert DOMAIN not in hass.data or mock_config_entry.entry_id not in hass.data[DOMAIN]
+                        assert result is True
+                        # Timers registered via async_on_unload (offline monitor)
+                        await mock_config_entry._async_process_on_unload(hass)
+                        # State lives on runtime_data, not hass.data
+                        assert mock_config_entry.runtime_data.coordinator is mock_coord
+                        assert DOMAIN not in hass.data or mock_config_entry.entry_id not in hass.data[DOMAIN]
 
 
 @pytest.mark.asyncio

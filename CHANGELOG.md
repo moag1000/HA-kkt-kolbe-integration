@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Geräte werden nicht mehr nach 30 Tagen offline gelöscht**: Seit 4.9.0 löschte ein Hintergrund-Job einmal am Tag jedes KKT-Gerät, dessen Entitäten seit über 30 Tagen nicht erreichbar waren, zum Beispiel ein Kochfeld, das über den Urlaub an der Sicherung aus war, wenn Home Assistant in der Zeit durchlief. Mit dem Gerät verschwanden eigene Namen, Bereiche und Geräte-Automationen; beim nächsten Kontakt legte die Integration es als neues Gerät an. Der Job ist entfernt. Geräte, die du wirklich nicht mehr nutzt, löschst du wie gewohnt selbst (Gerät eines SmartLife-Kontos: Untereintrag entfernen; sonst Eintrag löschen).
 - **„Gespeichert“-Meldung beim Neu-Konfigurieren eines SmartLife-Geräts auf Home Assistant 2026.9**: Dort fehlte der Text, nach dem Speichern stand nur `reconfigure_successful` im Dialog. Ab 2026.10 brachte Home Assistant den Text selbst mit.
 - **Sensor „Cloud-API verbunden“ (Tuya IoT Platform)**: zeigt die Ablaufzeit des Tokens als Zeitstempel statt als rohe Zahl (Sekunden seit 1970) und geht bei abgelaufenem Token auf „getrennt“.
 

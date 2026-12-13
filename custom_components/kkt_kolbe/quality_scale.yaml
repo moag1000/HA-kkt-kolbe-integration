@@ -147,8 +147,15 @@ rules:
     status: done
     comment: Repair flows in repairs.py for common issues
   stale-devices:
-    status: done
-    comment: StaleDeviceTracker in device_tracker.py with 30-day auto-cleanup
+    status: todo
+    comment: >-
+      Removing a device from a SmartLife account (subentry) removes its
+      device; other devices can be deleted on the device page once no
+      configured device uses them (async_remove_config_entry_device).
+      Devices that disappear from the Tuya cloud account are not removed
+      yet. Offline devices are deliberately never removed automatically
+      (the former 30-day StaleDeviceTracker deleted devices of hobs that
+      were only switched off at the breaker, with their names and areas).
   test-coverage:
     status: todo
     comment: >-
