@@ -275,3 +275,38 @@ async def test_pushed_dps_survive_the_next_poll() -> None:
     dps = await device.async_get_status()
     assert dps == {"1": True, "162": "AAAACQA="}
     raw.updatedps.assert_not_called()
+
+
+# --- Write results from tinytuya (Issue #45) -------------------------------
+
+from custom_components.kkt_kolbe.exceptions import KKTDataPointError  # noqa: E402
+
+
+@pytest.mark.asyncio
+async def test_set_dp_tinytuya_error_dict_is_a_failure() -> None:
+    """tinytuya returns an error dict on timeout/no connection; that is no success."""
+    device, raw = _connected_device()
+    raw.set_value.return_value = {"Error": "Timeout Waiting for Device", "Err": "902", "Payload": None}
+    with pytest.raises(KKTDataPointError, match="Timeout Waiting for Device"):
+        await device.async_set_dp(102, 0)
+    raw.close.assert_called_once()
+    assert device.is_connected is False
+
+
+@pytest.mark.asyncio
+async def test_set_dp_ack_without_change_is_not_a_warning(caplog: pytest.LogCaptureFixture) -> None:
+    """A bare ACK (value unchanged or ignored by the firmware) is no error and no warning."""
+    device, raw = _connected_device()
+    raw.set_value.return_value = None
+    assert await device.async_set_dp(102, 0) is True
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+    assert device.is_connected is True
+
+
+@pytest.mark.asyncio
+async def test_set_dp_with_status_reply_succeeds() -> None:
+    """A status reply from the device is a successful write."""
+    device, raw = _connected_device()
+    raw.set_value.return_value = {"dps": {"102": 3}}
+    assert await device.async_set_dp(102, 3) is True
+    raw.set_value.assert_called_once_with(102, 3)
