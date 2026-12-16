@@ -33,6 +33,13 @@ from .exceptions import KKTTimeoutError
 _LOGGER = logging.getLogger(__name__)
 
 
+def _tinytuya_error_code(result: Any) -> str | None:
+    """Return tinytuya's error code if ``result`` is one of its error dicts."""
+    if isinstance(result, dict) and "Err" in result:
+        return str(result["Err"])
+    return None
+
+
 class KKTKolbeTuyaDevice:
     """Handle communication with KKT Kolbe device via Tuya protocol."""
 
@@ -891,7 +898,7 @@ class KKTKolbeTuyaDevice:
             # Explicit status() call with timeout protection
             status = await self._async_device_call(self._device.status, timeout=10.0)
 
-            if status and isinstance(status, dict):
+            if isinstance(status, dict) and _tinytuya_error_code(status) is None and "dps" in status:
                 self._status = status
                 _LOGGER.debug(f"Status updated with {len(status.get('dps', {}))} data points")
             else:
@@ -923,14 +930,6 @@ class KKTKolbeTuyaDevice:
         try:
             # Explicit set_value() call with timeout protection
             result = await self._async_device_call(self._device.set_value, dp, value, timeout=8.0)
-
-            # Validate the result
-            if result is None:
-                _LOGGER.warning(f"set_value returned None for DP {dp} = {value}")
-
-            _LOGGER.debug(f"Successfully set DP {dp} to {value}")
-            return True
-
         except asyncio.CancelledError:
             # Handle cancellation - cleanup but re-raise
             self._drop_device()
@@ -948,3 +947,20 @@ class KKTKolbeTuyaDevice:
             raise KKTDataPointError(
                 operation="set_dp", device_id=self.device_id[:8], data_point=dp, reason=str(e)
             ) from e
+
+        # tinytuya reports transport failures (timeout, no connection, bad
+        # payload) as an error dict instead of raising. Treat that as a failed
+        # write so the pending value is rolled back and the caller sees it.
+        error_code = _tinytuya_error_code(result)
+        if error_code is not None:
+            self._drop_device()
+            reason = result.get("Error") or f"tinytuya error {error_code}"
+            raise KKTDataPointError(operation="set_dp", device_id=self.device_id[:8], data_point=dp, reason=reason)
+
+        if result is None:
+            # The device acknowledged the command but reported no change: the
+            # DP already had this value, or the firmware ignores the value.
+            _LOGGER.debug("Device acknowledged DP %s = %s without reporting a change", dp, value)
+        else:
+            _LOGGER.debug("Set DP %s to %s", dp, value)
+        return True

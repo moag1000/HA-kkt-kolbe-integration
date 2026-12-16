@@ -330,15 +330,16 @@ class TuyaCloudClient:
         response = await self._make_request("GET", TOKEN_PATH)
 
         result = response.get("result", {})
-        self._access_token = result.get("access_token")
+        access_token = result.get("access_token")
+        if not isinstance(access_token, str) or not access_token:
+            raise TuyaAuthenticationError("No access token in response")
+
+        self._access_token = access_token
         expires_in = result.get("expire_time", 7200)  # Default 2 hours
         self._token_expires_at = time.time() + expires_in
 
-        if not self._access_token:
-            raise TuyaAuthenticationError("No access token in response")
-
         _LOGGER.info("Successfully authenticated with Tuya Cloud API")
-        return self._access_token
+        return access_token
 
     @property
     def is_authenticated(self) -> bool:
