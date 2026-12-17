@@ -64,8 +64,10 @@ class KKTConnectionError(KKTKolbeError):
                 message = f"Failed to {operation} on device {device_id}"
             elif device_id:
                 message = f"Failed to connect to KKT Kolbe device {device_id}"
+            elif operation and reason:
+                message = f"Failed to {operation}: {reason}"
             else:
-                message = "Failed to connect to KKT Kolbe device"
+                message = reason or "Failed to connect to KKT Kolbe device"
 
         super().__init__(
             translation_key="connection_failed",

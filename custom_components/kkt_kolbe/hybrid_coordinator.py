@@ -505,8 +505,11 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
                         _LOGGER.info("Switching to SmartLife mode due to persistent local issues")
                         self.current_mode = "smartlife"
 
+        cloud_error: Exception | None = None
+
         # Try API mode (IoT Platform)
-        if self.api_available and self.current_mode in ["api", "local"]:
+        api_tried = self.api_available and self.current_mode in ["api", "local"]
+        if api_tried:
             try:
                 data = await self.async_update_via_api()
                 self.api_consecutive_errors = 0
@@ -531,6 +534,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
                 ) from err
             except TuyaAPIError as err:
                 self.api_consecutive_errors += 1
+                cloud_error = err
                 _LOGGER.warning(f"API communication failed (attempt {self.api_consecutive_errors}): {err}")
 
         # Try SmartLife mode (cloud fallback for SmartLife users)
@@ -549,11 +553,17 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
                 raise
             except Exception as err:
                 self.smartlife_consecutive_errors += 1
+                cloud_error = err
                 _LOGGER.debug("SmartLife communication failed (attempt %s): %s", self.smartlife_consecutive_errors, err)
 
         # If multiple modes available, try hybrid approach
         if self.local_available and (self.api_available or self.smartlife_available):
-            data = await self.async_update_hybrid()
+            # SmartLife was tried above if there is one. Asking a channel again in
+            # the same poll would double the cloud requests of every outage.
+            try:
+                data = await self.async_update_hybrid(skip_api=api_tried, skip_smartlife=True)
+            except UpdateFailed as err:
+                raise UpdateFailed(f"{err}: {cloud_error}" if cloud_error else str(err)) from cloud_error
             self._last_update_success_time = datetime.now()
             return data
 
@@ -561,7 +571,8 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         # as a successful update) marks the update as failed: entities keep
         # their cached values until the error budget in device_state is used
         # up and then turn unavailable, and HA logs the outage once.
-        raise UpdateFailed(f"All communication methods failed for device {self.device_id[:8]}")
+        reason = f": {cloud_error}" if cloud_error else ""
+        raise UpdateFailed(f"All communication methods failed for device {self.device_id[:8]}{reason}") from cloud_error
 
     async def async_update_local(self) -> dict[str, Any]:
         """Update data via local communication.
@@ -727,8 +738,11 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         except Exception as err:
             raise KKTConnectionError(reason=f"SmartLife communication failed: {err}") from err
 
-    async def async_update_hybrid(self) -> dict[str, Any]:
-        """Update data using hybrid approach - combine local and cloud data."""
+    async def async_update_hybrid(self, *, skip_api: bool = False, skip_smartlife: bool = False) -> dict[str, Any]:
+        """Update data using hybrid approach - combine local and cloud data.
+
+        ``skip_*``: cloud channels that already failed in this poll.
+        """
         _LOGGER.debug(f"Updating data using hybrid approach for {self.device_id[:8]}")
 
         local_data = None
@@ -742,13 +756,13 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
                 _LOGGER.debug(f"Local update failed in hybrid mode: {err}")
 
         # Try to get data from cloud (API or SmartLife)
-        if self.api_available:
+        if self.api_available and not skip_api:
             try:
                 cloud_data = await self.async_update_via_api()
             except Exception as err:
                 _LOGGER.debug(f"API update failed in hybrid mode: {err}")
 
-        if not cloud_data and self.smartlife_available:
+        if not cloud_data and self.smartlife_available and not skip_smartlife:
             try:
                 cloud_data = await self.async_update_via_smartlife()
             except Exception as err:
