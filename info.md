@@ -2,12 +2,13 @@
 
 Home Assistant Integration für KKT Kolbe Dunstabzugshauben, Induktionskochfelder und Backöfen.
 
-## v4.6.0 Highlights
+## Highlights
 
-- **EB8313HC Backofen** - DPs aus echtem Gerät, Integration bereit zum Testen (Issue #6)
+- **Lokale Steuerung** - SmartLife-Cloud nur als Fallback
 - **SmartLife Setup** - Kein Developer Account nötig
+- **Ehrlicher Zustand** - ausgefallene Geräte werden „nicht verfügbar“, statt alte Werte zu zeigen
+- **Timer mit Endzeit** und **Geräte-Ereignisse** für Automationen
 - **Siri/HomeKit Szenen** - RGB-Farben und Licht per Sprachbefehl
-- **Lokale Steuerung** - Kein Cloud-Zwang
 
 ## Quick Start
 
@@ -19,7 +20,7 @@ Home Assistant Integration für KKT Kolbe Dunstabzugshauben, Induktionskochfelde
 
 ## Unterstützte Geräte
 
-**Dunstabzugshauben:** HERMES & STYLE, HERMES, ECCO HCM, SOLO HCM, EASY, EASY HCM, FLAT
+**Dunstabzugshauben:** HERMES & STYLE, HERMES, ECCO HCM, SOLO HCM, EASY / PLOOM, EASY HCM, FLAT
 
 **Induktionskochfeld:** IND7705HC (5 Zonen)
 
@@ -29,6 +30,7 @@ Home Assistant Integration für KKT Kolbe Dunstabzugshauben, Induktionskochfelde
 
 - [Dokumentation](https://github.com/moag1000/HA-kkt-kolbe-integration#readme)
 - [SmartLife Guide](https://github.com/moag1000/HA-kkt-kolbe-integration/blob/main/docs/SMARTLIFE_SETUP.md)
+- [Changelog](https://github.com/moag1000/HA-kkt-kolbe-integration/blob/main/CHANGELOG.md)
 - [Troubleshooting](https://github.com/moag1000/HA-kkt-kolbe-integration/blob/main/TROUBLESHOOTING.md)
 
 ---

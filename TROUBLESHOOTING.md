@@ -81,16 +81,18 @@ Check the **Device Connected** and **Cloud API Connected** sensors in Home Assis
 
 **Dauerhafte Unavailable (> 5 Minuten):**
 
+Seit 4.13.3 ist das gewollt, solange ein Gerät nicht erreichbar ist: Vorher blieben die letzten Werte stehen. Sobald das Gerät wieder antwortet, kommen die Entitäten von selbst zurück.
+
 **Lösungen:**
 
 1. **Integration neu laden:**
    - Einstellungen → Geräte & Dienste
    - KKT Kolbe → ⋮ → Integration neu laden
 
-2. **Coordinator Status prüfen:**
-   - Entwicklerwerkzeuge → Zustände
-   - Suche nach `sensor.*.last_update`
-   - Wenn Timestamp alt: Connection Problem
+2. **Grund im Log nachsehen:**
+   - Einstellungen → System → Protokolle, nach `kkt_kolbe` suchen
+   - Ein Ausfall steht dort einmal, mit Ursache, z. B. `device is offline (Tuya cloud)` oder `Device not reachable on port 6668`
+   - Bei beiden Meldungen zusammen hat das Gerät kein WLAN oder keinen Strom
 
 3. **Debug Logging aktivieren:**
    ```yaml
@@ -457,10 +459,10 @@ Check the **Device Connected** and **Cloud API Connected** sensors in Home Assis
 ### Enable Debug Logging
 
 **Option 1: Via UI (Recommended)**
-1. Go to Settings > Integrations > KKT Kolbe
-2. Click "Configure"
-3. Enable "Debug Logging"
-4. Reload the integration
+1. Go to Settings > Devices & services > KKT Kolbe
+2. Open the ⋮ menu and choose "Enable debug logging"
+3. Reproduce the problem
+4. Choose "Disable debug logging"; Home Assistant downloads the log
 
 **Option 2: Via configuration.yaml**
 ```yaml
@@ -481,12 +483,12 @@ Logger: custom_components.kkt_kolbe
 
 | Message | Meaning |
 |---------|---------|
-| `Device connected successfully` | Local connection working |
-| `Authentication failed` | Wrong local key |
-| `Timeout connecting` | Network issue |
-| `DP X not in current update` | Data point temporarily unavailable (normal) |
-| `Circuit breaker opened` | Multiple failures, temporary disconnect |
-| `Reconnecting...` | Automatic reconnection attempt |
+| `Connected to device at …` | Local connection working |
+| `Authentication failed` / `Local auth failed` | Wrong or outdated local key |
+| `device is offline (Tuya cloud)` | The SmartLife cloud does not see the device either: no Wi-Fi or no power |
+| `Device not reachable on port 6668` | No local connection: wrong IP, other network, or device off |
+| `Circuit breaker tripped` | Many failures in a row, longer pause before the next attempt; entities are unavailable |
+| `Fetching … data recovered` | The device is back |
 
 ---
 
