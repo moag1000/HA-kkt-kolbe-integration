@@ -21,6 +21,9 @@ veröffentlicht selbst; der Workflow `release.yml` baut danach `kkt_kolbe.zip` u
   Backup machen“), Sicherheitshinweise (z. B. Local Key neu erzeugen), neue Mindestversion HA.
 - Ungeprüfte Geräteprofile als „noch nicht an einem echten Gerät getestet“ kennzeichnen.
 
+- Highlights in `README.md` und `info.md` und die Seite `TROUBLESHOOTING.md` gegen den CHANGELOG prüfen.
+  Keine Versionsnummer in die Überschrift schreiben, sie veraltet unbemerkt (stand bis 4.13.3 auf v4.9 bzw. v4.6).
+
 ## 3. Release-PR
 - Branch, Commit „Release X.Y.Z“, PR mit Vorlage. Mergen, sobald CI grün ist (Michels
   dauerhafte Freigabe „merge when green“).

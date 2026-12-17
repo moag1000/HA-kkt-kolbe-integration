@@ -18,14 +18,17 @@
 
 ---
 
-## Highlights v4.9
+## Highlights
 
-- **Home Assistant 2026.x** - modernisiert für HA 2026.9+ (Python 3.14), bereit für die Änderungen in HA 2026.12
+- **Lokal + Cloud** - lokale Tuya-Steuerung, SmartLife-Cloud als Fallback. Änderungen am Gerät erscheinen per Push, nicht erst bei der nächsten Abfrage
+- **Kein Developer Account nötig** - Setup via SmartLife/Tuya Smart App; alle Geräte eines Kontos stehen unter einem Eintrag
+- **Ehrlicher Zustand** - fällt ein Gerät aus, wird es „nicht verfügbar“, statt alte Werte zu zeigen ([mehr dazu](#wenn-ein-gerät-ausfällt))
+- **Timer mit Endzeit** - der Sensor „Timer endet“ zeigt im Dashboard einen laufenden Countdown und taugt als Auslöser
 - **Geräte-Ereignisse** - eigene Event-Entity pro Gerät: Verbindung verloren/wieder da, Wechsel lokal ↔ Cloud, Timer abgelaufen, Filterreinigung fällig, Fehler an Kochzone, plus Blueprint für Push-Benachrichtigungen
 - **Actions mit Antwort** - `get_connection_status` und `get_firmware_info` liefern ihr Ergebnis per `response_variable` direkt an Skripte
-- **Lokal + Cloud** - lokale Tuya-Steuerung, SmartLife-Cloud als Fallback inkl. MQTT-Push (~500 ms statt 30 s Polling)
-- **Kein Developer Account nötig** - Setup via SmartLife/Tuya Smart App
-- **6 Hauben-Familien + 1 Kochfeld + 1 Backofen** unterstützt
+- **Home Assistant 2026.x** - ab 2026.9, ohne Warnungen mit 2026.12
+
+Was sich zuletzt geändert hat, steht im [Changelog](CHANGELOG.md).
 
 > **Hinweis:** Diese Integration wurde mit [Claude Code](https://claude.ai/code) entwickelt. Der Quellcode ist vollständig einsehbar. Verwendung auf eigene Verantwortung.
 
@@ -128,6 +131,21 @@ Hast du ein KKT Kolbe Gerät mit WiFi das hier nicht aufgeführt ist?
 
 ---
 
+## Wenn ein Gerät ausfällt
+
+Verliert ein Gerät WLAN oder Strom, versucht die Integration zuerst die lokale Verbindung und dann die SmartLife-Cloud.
+
+- **Kurze Aussetzer** überbrückt sie mit den letzten Werten.
+- **Bleibt das Gerät weg**, werden Licht, Lüfter, Zonen und die übrigen Entitäten `unavailable` („nicht verfügbar“). Mit SmartLife-Konto dauert das rund 90 Sekunden, bei rein lokaler Verbindung länger, weil die Abstände zwischen den Versuchen wachsen.
+- **Kommt es zurück**, sind auch die Entitäten von selbst wieder da. Schneller geht es mit dem Button „Neu verbinden“.
+- **Immer sichtbar** bleiben der Button „Neu verbinden“, der Verbindungsmodus und die „Geräte-Ereignisse“ (z. B. „Verbindung verloren“).
+
+In Automationen also auch `unavailable` bedenken: „Licht ist nicht an“ stimmt auch, wenn die Haube gar nicht erreichbar ist.
+
+> **Tuya IoT Platform:** Über ein eigenes Entwicklerkonto meldet die Cloud nicht, ob ein Gerät online ist. Dort können bei einem Ausfall alte Werte stehen bleiben.
+
+---
+
 ## Automationen, Sprachsteuerung & KI
 
 - **Geräte-Ereignisse:** Jedes Gerät hat eine Entity „Geräte-Ereignisse“ (`event.*`). In Automationen als Auslöser „Entität → Ereignis“ wählen, z. B. `timer_finished` für eine Benachrichtigung, wenn der Haubentimer abläuft (`timer_cancelled`, wenn er vorher beendet wurde, etwa durch Ausschalten). Fertig zum Import: Blueprint [Geräte-Ereignisse melden](blueprints/README.md).
@@ -165,6 +183,8 @@ Hast du ein KKT Kolbe Gerät mit WiFi das hier nicht aufgeführt ist?
 
 - Lokale Steuerung braucht das Gerät im selben Netz; ohne lokale IP läuft alles über die SmartLife-Cloud
 - RGB-, Helligkeits- und Szenen-DPs der Hauben gehen nur lokal (die Tuya-Cloud bietet sie nicht an)
+- EASY9005SM: Die Szene „RGB aus“ schaltet das RGB-Licht nicht aus, die Farben funktionieren ([#45](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/45))
+- Die Action `kkt_kolbe.update_local_key` dürfen nur Administratoren ausführen
 - Modell-spezifische Konfigurationen, Firmware-abhängige Data Points
 
 ---
