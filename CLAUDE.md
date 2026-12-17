@@ -1,7 +1,7 @@
 # CLAUDE.md – KKT Kolbe Integration
 
 Arbeitswissen für Claude (und Menschen) zu dieser Custom Integration. Gilt zusammen mit
-den Skills unter `.claude/skills/`. Stand: 4.13.0 (Dezember 2026).
+den Skills unter `.claude/skills/`. Stand: 4.13.1 (Dezember 2026).
 
 ## Projekt in Kürze
 

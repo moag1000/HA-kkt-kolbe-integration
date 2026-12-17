@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.13.1] - 2026-12-17
+
 ### Changed
 
 - **Action „Local Key aktualisieren“ nur für Administratoren**: `kkt_kolbe.update_local_key` speichert neue Zugangsdaten im Eintrag. Nicht-Administratoren bekommen jetzt „nicht berechtigt“ statt den Key ändern zu können.
@@ -18,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **„Gespeichert“-Meldung beim Neu-Konfigurieren eines SmartLife-Geräts auf Home Assistant 2026.9**: Dort fehlte der Text, nach dem Speichern stand nur `reconfigure_successful` im Dialog. Ab 2026.10 brachte Home Assistant den Text selbst mit.
 - **Sensor „Cloud-API verbunden“ (Tuya IoT Platform)**: zeigt die Ablaufzeit des Tokens als Zeitstempel statt als rohe Zahl (Sekunden seit 1970) und geht bei abgelaufenem Token auf „getrennt“.
 - **Lokale Schreibbefehle, die nicht ankommen, gelten nicht mehr als erfolgreich** (Issue #45): Wenn die lokale Verbindung beim Schalten in eine Zeitüberschreitung lief oder keine Verbindung bekam, meldet tinytuya das als Fehlerobjekt statt als Ausnahme. Die Integration hat das als Erfolg gewertet; der neue Zustand blieb kurz in der Oberfläche stehen und sprang dann ohne Fehlermeldung zurück. Jetzt schlägt die Aktion mit einer Fehlermeldung fehl und die Verbindung wird neu aufgebaut. Die Warnung „set_value returned None“ entfällt: Sie bedeutete nur, dass das Gerät den Befehl quittiert, aber keine Änderung gemeldet hat (Wert war schon gesetzt oder wird von der Firmware ignoriert), und steht jetzt im Debug-Log.
+- **Veraltete Geräteangaben** (Home Assistant 2026.12): Modell und Modellnummer wurden auf eine Art gesetzt, vor der Home Assistant im Log warnt und die ab 2027.12 nicht mehr funktioniert. Behoben, ohne Änderung an deinen Geräten.
+- **Blockierender Dateizugriff beim Start**: Die Integration las `icons.json` mitten im laufenden Betrieb, Home Assistant meldete dazu „Detected blocking call“. Die Datei wird jetzt vorab beim Laden der Integration gelesen.
+- **Log läuft nicht mehr voll**: Bei SmartLife-Geräten schrieb jede Abfrage (alle 30 Sekunden) eine Zeile „SmartLife raw property codes“ ins Log. Und war ein Gerät ausgeschaltet, kam bei jedem Versuch eine eigene Warnung („Quick check failed“, „Failed to get device status“). Diese Zeilen erscheinen nur noch im Debug-Log. Einen Ausfall meldet Home Assistant weiterhin einmal, die Rückkehr ebenfalls.
 
 ## [4.13.0] - 2026-12-12
 

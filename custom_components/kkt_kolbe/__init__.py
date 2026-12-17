@@ -44,6 +44,10 @@ from .device_context import loaded_device_contexts
 from .helpers.local_key import entry_data_with_local_key
 from .helpers.local_key import entry_local_key
 
+# Not lazily in async_setup: Home Assistant imports this package in an executor
+# thread, and the import chain reads icons.json (base_entity).
+from .services import async_setup_services
+
 if TYPE_CHECKING:
     from .api import TuyaCloudClient
     from .coordinator import KKTKolbeUpdateCoordinator
@@ -255,8 +259,6 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
     # Register integration-wide actions once, independent of config entries
     # (quality scale rule ``action-setup``). Handlers resolve their target
     # entries at call time and raise ServiceValidationError when none match.
-    from .services import async_setup_services
-
     await async_setup_services(hass)
 
     return True

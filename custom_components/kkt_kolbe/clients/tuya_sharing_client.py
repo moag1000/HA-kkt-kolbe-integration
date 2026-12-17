@@ -908,7 +908,8 @@ class TuyaSharingClient:
                 from homeassistant.exceptions import ConfigEntryAuthFailed
 
                 raise ConfigEntryAuthFailed(f"SmartLife token expired: {err}. Re-authentication required.") from err
-            _LOGGER.error("Failed to get device status: %s", err)
+            # Raised on every poll of an outage; the coordinator logs it once
+            _LOGGER.debug("Failed to get device status: %s", err)
             raise KKTConnectionError(
                 operation="get_device_status",
                 reason=err_str,

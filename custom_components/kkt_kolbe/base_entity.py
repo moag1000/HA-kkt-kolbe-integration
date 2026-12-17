@@ -175,17 +175,16 @@ class KKTBaseEntity(CoordinatorEntity["KKTCoordinator"]):
             model = None
             model_id = None
 
-        info = DeviceInfo(
+        # All fields at once: from HA 2026.12 on DeviceInfo is a dataclass and
+        # setting keys afterwards is deprecated (gone in 2027.12).
+        return DeviceInfo(
             identifiers={(DOMAIN, device_id)},
             name=device_name,
             manufacturer="KKT Kolbe",
+            model=model,
+            model_id=str(model_id) if model_id else None,
             sw_version=self._get_software_version(),
         )
-        if model:
-            info["model"] = model
-        if model_id:
-            info["model_id"] = str(model_id)
-        return info
 
     def _get_software_version(self) -> str:
         """Get software version from device data."""

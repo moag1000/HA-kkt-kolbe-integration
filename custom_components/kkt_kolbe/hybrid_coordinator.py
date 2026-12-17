@@ -684,11 +684,11 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
 
             # DEBUG: Log all raw property codes AND values from SmartLife
             raw_codes = [item.get("code") for item in status_list if isinstance(item, dict)]
-            _LOGGER.info(f"SmartLife raw property codes for {self.device_id[:8]}: {raw_codes}")
+            _LOGGER.debug("SmartLife raw property codes for %s: %s", self.device_id[:8], raw_codes)
             # Log full status items to see if there are sub-properties (e.g., for RGB)
             for item in status_list:
                 if isinstance(item, dict):
-                    _LOGGER.info(
+                    _LOGGER.debug(
                         "SmartLife %s: code=%s, value=%s (type=%s)",
                         self.device_id[:8],
                         item.get("code"),
