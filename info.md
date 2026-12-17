@@ -33,4 +33,4 @@ Home Assistant Integration für KKT Kolbe Dunstabzugshauben, Induktionskochfelde
 
 ---
 
-**Version:** 4.13.2 | **HA:** ≥2026.9.0 | **Lizenz:** MIT
+**Version:** 4.13.3 | **HA:** ≥2026.9.0 | **Lizenz:** MIT

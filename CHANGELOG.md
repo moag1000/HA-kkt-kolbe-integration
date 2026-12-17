@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.13.3] - 2026-12-17
+
+### Fixed
+
+- **Entitäten werden bei einem Ausfall jetzt wirklich „nicht verfügbar“**: Die Korrektur in 4.13.2 erkannte den Ausfall, sagte es den Entitäten aber nicht: Licht, Lüfter oder Kochzonen zeigten weiter den alten Zustand. Home Assistant benachrichtigt Entitäten nur beim ersten fehlgeschlagenen Abruf, als unerreichbar gilt ein Gerät aber erst nach mehreren. Betroffen waren auch rein lokal verbundene Geräte, und zwar schon in früheren Versionen.
+
 ## [4.13.2] - 2026-12-17
 
 ### Fixed

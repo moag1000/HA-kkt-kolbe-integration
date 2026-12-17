@@ -340,6 +340,20 @@ class KKTKolbeUpdateCoordinator(DataUpdateCoordinator):
         return self.data or {}
 
     async def _async_update_data(self) -> dict[str, Any]:
+        """Poll the device and tell the entities when it becomes unreachable.
+
+        Failed polls return the cached data. As that does not change, Home
+        Assistant does not notify the entities, and they would keep showing the
+        old state after the circuit breaker tripped.
+        """
+        state_before = self._device_state
+        try:
+            return await self._async_poll()
+        finally:
+            if self._device_state is DeviceState.UNREACHABLE and state_before is not DeviceState.UNREACHABLE:
+                self.async_update_listeners()
+
+    async def _async_poll(self) -> dict[str, Any]:
         """Fetch data from the device.
 
         Important: Tuya devices often send partial/delta updates (only changed DPs).
