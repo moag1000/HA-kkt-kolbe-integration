@@ -21,7 +21,7 @@ PLATFORMS: Final[list[Platform]] = [
 ]
 
 # === VERSION ===
-VERSION: Final = "4.13.1"
+VERSION: Final = "4.13.2"
 
 # === CORE IDENTIFIERS ===
 DOMAIN: Final = "kkt_kolbe"

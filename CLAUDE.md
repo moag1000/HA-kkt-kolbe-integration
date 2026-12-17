@@ -1,7 +1,7 @@
 # CLAUDE.md – KKT Kolbe Integration
 
 Arbeitswissen für Claude (und Menschen) zu dieser Custom Integration. Gilt zusammen mit
-den Skills unter `.claude/skills/`. Stand: 4.13.1 (Dezember 2026).
+den Skills unter `.claude/skills/`. Stand: 4.13.2 (Dezember 2026).
 
 ## Projekt in Kürze
 
@@ -62,6 +62,9 @@ Nach einem Fehlschlag nur die betroffenen Tests erneut laufen lassen (`pytest te
 - **Coordinatoren**: `coordinator.py` (lokal) und `hybrid_coordinator.py` (SmartLife,
   IoT, Hybrid). Beide haben `async_reconnect()`. Fehlgeschlagene Abrufe werfen
   `UpdateFailed`, nie alte Daten als Erfolg zurückgeben.
+- **Offline in der Cloud**: Die SmartLife-Cloud liefert auch für Offline-Geräte einen Status (alt oder
+  leer). `async_get_device_status` wirft deshalb bei `device.online is False`. Die IoT-Platform-Antwort
+  (`shadow/properties`) enthält kein Online-Feld, dort fehlt diese Prüfung noch.
 - **Schreiben**: immer über `pending_writes.async_write_dp()`. Der Overlay gilt pro Gerät
   und DP (8 s TTL) und wird von allen Entitäten über `effective_dps()` gelesen. Keine
   eigene optimistische Logik pro Entität.

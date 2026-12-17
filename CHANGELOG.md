@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.13.2] - 2026-12-17
+
+### Fixed
+
+- **Geräte, die laut Tuya-Cloud offline sind, gelten nicht mehr als erreichbar**: War ein Gerät im WLAN nicht erreichbar, fragte die Integration die SmartLife-Cloud. Die antwortet auch für ein ausgeschaltetes oder getrenntes Gerät, mit den letzten bekannten oder ganz ohne Werte, und die Integration hielt das für einen erfolgreichen Abruf. Das Gerät blieb „verbunden“, und alte Werte (zum Beispiel eine eingeschaltete Kochzone) wären als aktuell stehen geblieben. Jetzt werden die Entitäten nach drei fehlgeschlagenen Abfragen (rund 90 Sekunden) „nicht verfügbar“ und kommen von selbst zurück. Geräte, die im WLAN erreichbar sind, betrifft das nicht. **Automationen, die auf den alten Zustand bauen, sehen bei einem Ausfall jetzt `unavailable`.** Bei Geräten über die Tuya IoT Platform (eigenes Entwicklerkonto) ändert sich nichts, deren Statusabfrage enthält keine Angabe, ob das Gerät online ist.
+- **Weniger Cloud-Anfragen bei einem Ausfall**: Waren WLAN und Cloud gleichzeitig weg, fragte die Integration die Cloud bei jeder Abfrage zweimal.
+- **Fehlermeldungen nennen den Grund**: Statt nur „Failed to connect to KKT Kolbe device“ steht jetzt zum Beispiel „device is offline (Tuya cloud)“ im Log.
+
 ## [4.13.1] - 2026-12-17
 
 ### Changed
