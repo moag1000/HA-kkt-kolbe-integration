@@ -854,7 +854,7 @@ class TuyaSharingClient:
 
         Raises:
             KKTAuthenticationError: If not authenticated
-            KKTConnectionError: If unable to fetch status
+            KKTConnectionError: If unable to fetch status or the device is offline
         """
         if not self._auth_result or not self._auth_result.success:
             raise KKTAuthenticationError(
@@ -873,8 +873,13 @@ class TuyaSharingClient:
             # Find the device in device_map
             device = self._manager.device_map.get(device_id)
             if not device:
-                _LOGGER.warning("Device %s not found in manager cache", device_id[:8])
-                return []
+                raise KKTConnectionError(
+                    operation="get_device_status", reason="device missing in the cloud's device list"
+                )
+            # An offline device comes back with its last known values or none
+            # at all. Passing them on would present it as reachable.
+            if getattr(device, "online", None) is False:
+                raise KKTConnectionError(operation="get_device_status", reason="device is offline (Tuya cloud)")
 
             # Extract status from device
             status_list: list[dict[str, Any]] = []
@@ -888,6 +893,8 @@ class TuyaSharingClient:
             status = await self.hass.async_add_executor_job(_get_status)
             _LOGGER.debug("Retrieved %d status items for device %s via SmartLife", len(status), device_id[:8])
             return status
+        except KKTConnectionError:
+            raise
         except Exception as err:
             err_str = str(err)
             # Detect auth/token errors that require re-authentication
