@@ -1,7 +1,7 @@
 # CLAUDE.md – KKT Kolbe Integration
 
 Arbeitswissen für Claude (und Menschen) zu dieser Custom Integration. Gilt zusammen mit
-den Skills unter `.claude/skills/`. Stand: 4.13.2 (Dezember 2026).
+den Skills unter `.claude/skills/`. Stand: 4.13.3 (Dezember 2026).
 
 ## Projekt in Kürze
 
@@ -65,6 +65,10 @@ Nach einem Fehlschlag nur die betroffenen Tests erneut laufen lassen (`pytest te
 - **Offline in der Cloud**: Die SmartLife-Cloud liefert auch für Offline-Geräte einen Status (alt oder
   leer). `async_get_device_status` wirft deshalb bei `device.online is False`. Die IoT-Platform-Antwort
   (`shadow/properties`) enthält kein Online-Feld, dort fehlt diese Prüfung noch.
+- **Verfügbarkeit melden**: Beide Coordinatoren laufen mit `always_update=False`. HA benachrichtigt Entitäten
+  nur beim ersten Fehlschlag oder bei neuen Daten. Wechselt `device_state` später auf `UNREACHABLE`, muss der
+  Coordinator selbst `async_update_listeners()` aufrufen. Verfügbarkeit immer im State-Machine-Test prüfen
+  (`tests/test_unavailable_entities.py`), nicht nur am Coordinator.
 - **Schreiben**: immer über `pending_writes.async_write_dp()`. Der Overlay gilt pro Gerät
   und DP (8 s TTL) und wird von allen Entitäten über `effective_dps()` gelesen. Keine
   eigene optimistische Logik pro Entität.
