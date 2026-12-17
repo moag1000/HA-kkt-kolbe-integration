@@ -434,6 +434,21 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         await super().async_shutdown()
 
     async def _async_update_data(self) -> dict[str, Any]:
+        """Poll the device and tell the entities when it becomes unreachable.
+
+        Home Assistant notifies entities of the first failed poll only. They stay
+        available then (``RECONNECTING``), so the later step to ``UNREACHABLE``
+        has to be announced here, or they keep showing the old state.
+        """
+        state_before = self.device_state
+        try:
+            return await self._async_poll()
+        except UpdateFailed:
+            if not self.last_update_success and self.device_state is not state_before:
+                self.async_update_listeners()
+            raise
+
+    async def _async_poll(self) -> dict[str, Any]:
         """Update data using hybrid approach."""
         # Before background connect completes, return empty data immediately
         if not self._initial_connect_done and not self._dps_cache:
