@@ -310,3 +310,19 @@ async def test_set_dp_with_status_reply_succeeds() -> None:
     raw.set_value.return_value = {"dps": {"102": 3}}
     assert await device.async_set_dp(102, 3) is True
     raw.set_value.assert_called_once_with(102, 3)
+
+
+# --- Logging while the device is switched off ------------------------------
+
+
+@pytest.mark.asyncio
+async def test_unreachable_device_does_not_warn_on_every_poll(caplog: pytest.LogCaptureFixture) -> None:
+    """The coordinator logs an outage once; each poll must not add a warning."""
+    from unittest.mock import AsyncMock
+
+    device = KKTKolbeTuyaDevice("bf735dfe2ad64fba7cpyhn", "192.168.1.100", "1234567890abcdef", version="3.3")
+    device.async_quick_check = AsyncMock(return_value=False)  # type: ignore[method-assign]
+    for _ in range(3):
+        with pytest.raises(KKTConnectionError, match="not reachable"):
+            await device.async_connect()
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]

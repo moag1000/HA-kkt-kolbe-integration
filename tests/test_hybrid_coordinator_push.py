@@ -278,3 +278,25 @@ async def test_local_push_updates_coordinator(hass: HomeAssistant, mock_config_e
 
     await coord.async_shutdown()
     assert local._status_listeners == []
+
+
+@pytest.mark.asyncio
+async def test_smartlife_poll_does_not_fill_the_log(
+    hass: HomeAssistant,
+    mock_config_entry,
+    mock_smartlife_client,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Polling runs every 30 s; it may only log at debug level."""
+    import logging
+
+    caplog.set_level(logging.DEBUG)
+    mock_smartlife_client.async_get_device_status.return_value = [{"code": "switch", "value": True}]
+    coord = _make_coord(hass, mock_config_entry, mock_smartlife_client)
+    caplog.clear()
+
+    await coord.async_update_via_smartlife()
+
+    records = [r for r in caplog.records if r.name.startswith("custom_components.kkt_kolbe")]
+    assert records
+    assert {r.levelno for r in records} == {logging.DEBUG}

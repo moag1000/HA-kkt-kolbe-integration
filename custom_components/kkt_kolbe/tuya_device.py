@@ -283,9 +283,9 @@ class KKTKolbeTuyaDevice:
         # Quick pre-check before full protocol detection
         is_reachable = await self.async_quick_check(timeout=2.0)
         if not is_reachable:
-            _LOGGER.warning(
-                f"Quick check failed for device at {self.ip_address}. Device appears to be offline or unreachable."
-            )
+            # Runs on every poll while the device is off. The caller reports the
+            # outage: the coordinator once (and once on recovery), setup as retry.
+            _LOGGER.debug("Quick check failed for device at %s: offline or unreachable", self.ip_address)
             self._connection_stats["total_errors"] += 1
             raise KKTConnectionError(
                 operation="quick_check",
