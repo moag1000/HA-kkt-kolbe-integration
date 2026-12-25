@@ -114,7 +114,7 @@ Nach einem Fehlschlag nur die betroffenen Tests erneut laufen lassen (`pytest te
 - Viele Firmwares lassen RAW-DPs (Kochfeld 161–167) aus der lokalen Statusantwort weg;
   die Integration fordert fehlende DPs per UPDATEDPS an (max. 1×/Minute).
 - Ältere KKT-Hauben (FREE, HERMES RGBW) nutzen Hekr/WISEN statt Tuya und gehören nicht hierher.
-- DP-Sammlungen: `known_configs/` (pro Modell) und `docs/DEVELOPER_GUIDE.md`.
+- DP-Sammlungen: `known_configs/` (pro Modell). Alte Pläne liegen in `docs/archive/` und sind nicht mehr aktuell.
 - Tuya-IoT-Fehlercodes: 1010/1011/1012 = Token abgelaufen/ungültig → erneuern und einmal
   wiederholen; 1110/1113/1199 = Rate-Limit; 28841004/28841104 = Kontingent (1 h Pause);
   1004 = Signatur falsch (Token-Erneuerung nie mit altem Token signieren).

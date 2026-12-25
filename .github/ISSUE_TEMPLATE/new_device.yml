@@ -10,9 +10,9 @@ body:
 
         Super, dass du ein neues KKT Kolbe Gerät hast! Um es zur Integration hinzuzufügen, benötigen wir einige Informationen.
 
-        **Wichtig:** Du brauchst Zugang zur [Tuya IoT Platform](https://iot.tuya.com/) um die Gerätedaten auszulesen.
+        **Am einfachsten:** Gerät über die SmartLife/Tuya-Smart-App einrichten (bei unbekanntem Modell das ähnlichste wählen), dann auf der Geräteseite **⋮ → Diagnose herunterladen** und den Inhalt unten einfügen. Sie enthält Produkt-ID, Kategorie und alle Datenpunkt-Werte; Local Key und IP-Adressen sind entfernt.
 
-        **Tipp:** Falls du keinen Tuya IoT Platform Account hast, kannst du auch die **SmartLife/Tuya Smart App** nutzen, um dein Gerät zu entdecken. Die Integration unterstuetzt jetzt auch das einfache QR-Code Setup ueber die SmartLife App!
+        **Noch besser zusätzlich:** „Query Things Data Model“ aus der [Tuya IoT Platform](https://iot.tuya.com/), dort stehen auch Wertebereiche und Enum-Werte.
 
   - type: input
     id: model
@@ -32,6 +32,7 @@ body:
         - Dunstabzugshaube (Wandhaube)
         - Dunstabzugshaube (Einbau/Flachschirmhaube)
         - Induktionskochfeld
+        - Backofen
         - Ceran-/Glaskeramikkochfeld
         - Gaskochfeld
         - Anderes (bitte beschreiben)
@@ -41,17 +42,20 @@ body:
   - type: input
     id: device_id
     attributes:
-      label: Device ID (anonymisiert)
-      description: "Die ersten 10 Zeichen der Device ID (letzten Zeichen aus Datenschutzgründen entfernen)"
-      placeholder: z.B. bf1234567890...
+      label: Produkt-ID und Geräte-ID-Anfang
+      description: "Produkt-ID (steht in der Diagnose bzw. im Modell-Dialog) und die ersten 18 Zeichen der Geräte-ID; den Rest bitte weglassen"
+      placeholder: z.B. Produkt-ID ypaixllljc2dcpae, Geräte-ID bf735dfe2ad64fba7c...
     validations:
       required: false
 
   - type: textarea
     id: data_model
     attributes:
-      label: Tuya Data Model (JSON)
+      label: Diagnose oder Tuya Data Model (JSON)
       description: |
+        Diagnose-Datei der Integration (siehe oben) oder die Daten aus der Tuya IoT Platform.
+        Bitte `lat`, `lon`, `ip`, `local_key` und `uid` vorher entfernen.
+
         Die Daten von der Tuya IoT Platform → Cloud → Development → Device → Query Things Data Model
 
         **So findest du sie:**
@@ -69,7 +73,7 @@ body:
           "success": true
         }
     validations:
-      required: true
+      required: false
 
   - type: textarea
     id: dp_status

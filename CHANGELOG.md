@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Dokumentation überarbeitet**: Automationsbeispiele, Apple Home, SmartLife-Einrichtung, Fehlerbehebung, Kochfeld-Sicherheit und Entwickler-Leitfaden beschreiben jetzt den aktuellen Stand. Vorher nutzten die Beispiele die alte YAML-Schreibweise und Entitäten, die es so nicht gibt (z. B. Licht als Schalter), HomeKit verlangte selbst gebaute Szenen statt der eingebauten, die Fehlerbehebung nannte falsche Kochfeld-Datenpunkte und riet bei abgelaufener Anmeldung zum Löschen der Integration, und der Entwickler-Leitfaden beschrieb Dateien, die es nicht mehr gibt. Neu in der README: Optionen nach dem Setup, wie die Daten aktualisiert werden, Entfernen. Alle Actions stehen mit Kurzbeschreibung in den Automationsbeispielen.
+- **Sicherheitshinweise korrigiert**: Zugangsdaten liegen in Home Assistant unverschlüsselt im Config Entry (bisher hieß es „verschlüsselt“); unterstützte Version ist 4.13.x statt 2.x.
+- **Issue-Vorlagen**: Geräteliste vollständig, Diagnose-Download als einfachster Weg für neue Geräte, doppelte alte Vorlagen entfernt. Links auf die nicht aktivierten GitHub Discussions ersetzt.
+- **Aufgeräumt**: Alte Pläne und die Quality-Scale-Selbsteinschätzung „Gold 100 %“ liegen jetzt in `docs/archive/`. Eine Datei mit einer ungefilterten Tuya-API-Antwort samt ungefährem Standort eines Nutzers wurde entfernt; die Datenpunkte stehen weiter in `known_configs/SOLO_HCM_datenpunkte.md`.
+
 ## [4.13.3] - 2026-12-17
 
 ### Fixed

@@ -65,7 +65,11 @@ body:
         - Dunstabzugshaube - HERMES
         - Dunstabzugshaube - ECCO HCM
         - Dunstabzugshaube - SOLO HCM
+        - Dunstabzugshaube - EASY / PLOOM
+        - Dunstabzugshaube - EASY HCM
+        - Dunstabzugshaube - FLAT
         - Kochfeld - IND7705HC
+        - Backofen - EB8313HC
         - Anderes Gerät (bitte in Beschreibung angeben)
     validations:
       required: true
@@ -73,22 +77,27 @@ body:
   - type: dropdown
     id: setup_mode
     attributes:
-      label: Setup Mode
-      description: How did you set up the integration?
+      label: Einrichtungsweg
+      description: Wie wurde das Gerät eingerichtet?
       options:
         - SmartLife/Tuya Smart App (QR-Code)
-        - Tuya IoT Platform (Developer Account)
-        - Manual Setup (Device ID + Local Key)
-        - Unknown / Don't remember
+        - Tuya IoT Platform (Entwicklerkonto)
+        - Manuell / Netzwerksuche (Geräte-ID + Local Key)
+        - Weiß ich nicht mehr
     validations:
       required: true
 
-  - type: input
-    id: smartlife_token_status
+  - type: dropdown
+    id: connection_mode
     attributes:
-      label: SmartLife Token Status (if applicable)
-      description: Check in HA Developer Tools > States for the token expiry
-      placeholder: "e.g., Token expires in 30 days"
+      label: Verbindungsmodus
+      description: Wert der Entität „Verbindungsmodus“ auf der Geräteseite
+      options:
+        - Local (LAN)
+        - Cloud (SmartLife)
+        - Cloud (IoT API)
+        - Wechselt
+        - Weiß ich nicht
     validations:
       required: false
 
@@ -106,7 +115,7 @@ body:
     attributes:
       label: Home Assistant Version
       description: "Zu finden unter: Einstellungen → Über"
-      placeholder: z.B. 2024.12.0
+      placeholder: z.B. 2026.12.1
     validations:
       required: true
 
@@ -115,7 +124,7 @@ body:
     attributes:
       label: Integration Version
       description: "Zu finden unter: HACS → KKT Kolbe → Versionsnummer"
-      placeholder: z.B. v2.7.1
+      placeholder: z.B. 4.13.3
     validations:
       required: true
 
@@ -136,10 +145,11 @@ body:
     attributes:
       label: Home Assistant Logs
       description: |
-        Relevante Log-Einträge (Einstellungen → System → Logs → Nach "kkt_kolbe" suchen)
+        Relevante Einträge (Einstellungen → System → Protokolle → nach „kkt_kolbe“ suchen).
+        Mehr Details: KKT Kolbe → ⋮ → Debug-Protokollierung aktivieren, Problem nachstellen, deaktivieren.
       render: shell
       placeholder: |
-        2024-12-15 12:00:00 ERROR (MainThread) [custom_components.kkt_kolbe] ...
+        2026-12-15 12:00:00 ERROR (MainThread) [custom_components.kkt_kolbe] ...
     validations:
       required: false
 
@@ -148,7 +158,8 @@ body:
     attributes:
       label: Diagnose-Daten
       description: |
-        Optional: Diagnose-Daten des Geräts (Einstellungen → Geräte & Dienste → KKT Kolbe → Gerät → "Diagnose herunterladen")
+        Sehr hilfreich: Geräteseite → ⋮ → „Diagnose herunterladen“ und den Inhalt hier einfügen.
+        Local Key, Tokens und IP-Adressen sind darin bereits entfernt.
       render: json
     validations:
       required: false

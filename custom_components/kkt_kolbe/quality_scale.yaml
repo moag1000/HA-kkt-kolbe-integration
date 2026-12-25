@@ -26,7 +26,7 @@ rules:
     comment: All deps in manifest.json (tinytuya, pycryptodome, tuya-device-sharing-sdk; aiohttp comes from HA core)
   docs-actions:
     status: done
-    comment: All 12 services documented in services.yaml with full field descriptions
+    comment: All 15 actions in services.yaml with field descriptions; overview table in docs/AUTOMATION_EXAMPLES.md
   docs-high-level-description:
     status: done
     comment: README provides comprehensive overview
@@ -35,7 +35,7 @@ rules:
     comment: HACS and manual installation documented
   docs-removal-instructions:
     status: done
-    comment: Standard Home Assistant removal process
+    comment: README section Entfernen (entry, single SmartLife device, HACS)
   entity-event-setup:
     status: exempt
     comment: Uses coordinator pattern, not event subscriptions
@@ -69,10 +69,10 @@ rules:
     comment: Proper unload implemented in __init__.py
   docs-configuration-parameters:
     status: done
-    comment: All config options documented
+    comment: README section Optionen und Änderungen nach dem Setup, docs/SMARTLIFE_SETUP.md
   docs-troubleshooting:
     status: done
-    comment: Troubleshooting section in README
+    comment: TROUBLESHOOTING.md
   dynamic-devices:
     status: done
     comment: mDNS/UDP discovery + rescan_devices service for runtime device detection
@@ -121,10 +121,10 @@ rules:
     comment: Zeroconf and API-based discovery supported
   docs-data-update:
     status: done
-    comment: Update mechanism documented
+    comment: README section Wie die Daten aktualisiert werden
   docs-examples:
     status: done
-    comment: Usage examples in README
+    comment: docs/AUTOMATION_EXAMPLES.md, blueprints/
   docs-known-limitations:
     status: done
     comment: Limitations documented
@@ -136,7 +136,7 @@ rules:
     comment: Features documented per device type
   docs-use-cases:
     status: done
-    comment: Use cases described
+    comment: docs/AUTOMATION_EXAMPLES.md (hood, cooktop, energy, dashboard), docs/HOMEKIT.md
   entity-device-class:
     status: done
     comment: Appropriate device classes used
