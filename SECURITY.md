@@ -14,7 +14,9 @@ Versionen bitte aktualisieren.
 
 **Bitte keine Sicherheitsprobleme in öffentlichen Issues melden.**
 
-Melde sie per E-Mail an security@moag1000.de oder direkt an [@moag1000](https://github.com/moag1000).
+Erstelle stattdessen ein [Issue](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=bug_report.yml)
+**ohne Details**, nur mit dem Hinweis „Sicherheitsproblem, bitte Kontakt“. [@moag1000](https://github.com/moag1000)
+meldet sich dann und vereinbart einen privaten Weg für die Einzelheiten.
 
 Hilfreich sind: Beschreibung, Schritte zur Reproduktion, mögliche Auswirkungen und, falls
 vorhanden, ein Lösungsvorschlag. Eine erste Antwort gibt es in der Regel innerhalb von 48 Stunden.
