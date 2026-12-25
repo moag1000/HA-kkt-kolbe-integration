@@ -92,6 +92,10 @@ Eine zweite Integration für denselben Ofen, [kingjeykey/kkt-kolbe-oven](https:/
   „Pause“ an = läuft weiter. Vor einer Änderung bitte an einem echten Ofen prüfen.
 - **Wertebereiche**: Dort Temperatur 0–250 °C und Timer bis 1440 min. Wir bleiben beim Datenmodell
   (35–250 °C in 5er-Schritten, Timer 0–360 min), weil das Gerät diese Grenzen selbst meldet.
+- **Protokoll**: Dort fest 3.3, bei Lucky-ESA (Issue #6) 3.4. Derselbe Ofen kommt also mit unterschiedlicher
+  Firmware; unsere automatische Versionserkennung deckt beides ab.
 - **Verbindung**: Dort kam der Tür- und Startzustand mit einer dauerhaften Verbindung verspätet oder gar nicht
-  an, deshalb baut die Integration für jede Abfrage eine neue Verbindung auf. Falls das bei uns auftritt, ist
-  das ein Hinweis.
+  an, deshalb baut die Integration für jede Abfrage eine neue Verbindung auf. Ursache: Der Ofen schickt
+  Änderungen ungefragt, diese Frames stauen sich im Socket, und `status()` liest dann einen alten Frame. Wir
+  behalten die dauerhafte Verbindung, lesen aber jeden ungefragten Frame (lokale Push-Updates) und führen alle
+  Teilantworten in der Reihenfolge des Eingangs zusammen. Der neueste Wert gewinnt also auch dann.
