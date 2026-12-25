@@ -75,3 +75,27 @@ Diese DPs speichern die Standardwerte fuer Temperatur und Zeit der Preset-Progra
 - **Kein Kindersicherungs-DP**: Kindersicherung nicht ueber die App steuerbar
 - **Kein Power-DP**: Es gibt keinen separaten Ein/Aus-Schalter. Start/Stop erfolgt ueber DP 105 (kg)
 - **Kein Kerntemperaturfuehler**: Modell EB8313HC hat keinen (EB8313ED evtl. schon)
+
+## Abgleich mit kingjeykey/kkt-kolbe-oven (Dezember 2026)
+
+Eine zweite Integration für denselben Ofen, [kingjeykey/kkt-kolbe-oven](https://github.com/kingjeykey/kkt-kolbe-oven)
+(v1.4.1, lokal über tinytuya mit Protokoll 3.3), wurde an einem echten EB8313HC getestet. Was sich daraus ergibt:
+
+- **DP 107 (Tür)**: `true` = offen, dort am Gerät getestet. Passt zu unserem Binärsensor (`device_class: door`).
+- **DP 105 (Start)**: Wird nur bei einem Start über App, Integration oder Sprachassistent gesetzt. Ein Start
+  am **Bedienfeld** meldet der Ofen nicht, DP 105 bleibt dann `false`.
+- **Ist-Temperatur**: Der Ofen meldet keine aktuelle Temperatur, nur die Zieltemperatur (DP 102).
+- **DP 104**: Dort als „Status, bisher immer 0“ geführt. Laut Datenmodell ist es die Restzeit (`djs`, ro). Das
+  widerspricht sich nicht: Ohne laufenden Timer ist der Wert 0.
+- **DP 106**: Dort „unbekannt“. Das Datenmodell nennt nur „Pause/Resume“ (bool). Die Zuordnung
+  `false` = Pause, `true` = Fortsetzen oben ist **nicht am Gerät bestätigt**. Stimmt sie, bedeutet der Schalter
+  „Pause“ an = läuft weiter. Vor einer Änderung bitte an einem echten Ofen prüfen.
+- **Wertebereiche**: Dort Temperatur 0–250 °C und Timer bis 1440 min. Wir bleiben beim Datenmodell
+  (35–250 °C in 5er-Schritten, Timer 0–360 min), weil das Gerät diese Grenzen selbst meldet.
+- **Protokoll**: Dort fest 3.3, bei Lucky-ESA (Issue #6) 3.4. Derselbe Ofen kommt also mit unterschiedlicher
+  Firmware; unsere automatische Versionserkennung deckt beides ab.
+- **Verbindung**: Dort kam der Tür- und Startzustand mit einer dauerhaften Verbindung verspätet oder gar nicht
+  an, deshalb baut die Integration für jede Abfrage eine neue Verbindung auf. Ursache: Der Ofen schickt
+  Änderungen ungefragt, diese Frames stauen sich im Socket, und `status()` liest dann einen alten Frame. Wir
+  behalten die dauerhafte Verbindung, lesen aber jeden ungefragten Frame (lokale Push-Updates) und führen alle
+  Teilantworten in der Reihenfolge des Eingangs zusammen. Der neueste Wert gewinnt also auch dann.

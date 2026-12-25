@@ -7,3 +7,6 @@ zeroconf>=0.151.0
 pycryptodome>=4.8.0
 tinytuya>=1.22.0
 tuya-device-sharing-sdk>=0.2.15
+# habluetooth 10 removed util.recover_adapter, which the pytest-homeassistant-custom-component
+# fixtures still patch (every test errors at setup). HA itself pins an older version.
+habluetooth<10

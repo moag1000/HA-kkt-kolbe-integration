@@ -79,3 +79,19 @@ Nach erfolgreicher Einrichtung werden folgende Entities erstellt:
   "success": true
 }
 ```
+
+## Abweichende Belegung in tuya-local (ungeprüft)
+
+[make-all/tuya-local](https://github.com/make-all/tuya-local) hat seit März 2026 ein Profil für dieselbe Produkt-ID
+(`kkt_kolbe_solo_hcm.yaml`, PR #4734). Es weicht vom Tuya-Datenmodell oben ab:
+
+| DP | tuya-local | Datenmodell oben |
+|----|------------|------------------|
+| 4 | Zusatzlicht (bool) | `light` (bool) |
+| 102 | Lüfterstufe 1–9 | `fan_speed` 0–9 |
+| 104 | Hauptlicht an/aus | `switch_led_1` (bool) |
+| 106 | **Helligkeit Hauptlicht, Ganzzahl 29–1000** | `switch_led` „Confirm“ (bool) |
+| 107 | Lichtmodus, nur `white` | `colour_data` (string) |
+
+Ob DP 106 auf echten Geräten eine Helligkeit oder ein Schalter ist, ist offen (siehe auch die DP-6/106-Frage beim
+EASY HCM, make-all/tuya-local#5332). Ohne Diagnosedatei eines SOLO-HCM-Besitzers bleibt unser Profil unverändert.
