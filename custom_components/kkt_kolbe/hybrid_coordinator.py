@@ -153,7 +153,7 @@ class KKTKolbeHybridCoordinator(DataUpdateCoordinator):
         # Unconfirmed writes, overlaid on the reported DPs for all entities
         self.pending_writes = PendingWrites()
 
-        # MQTT push state — see docs/superpowers/specs/2026-05-04-mqtt-push-listener-design.md
+        # MQTT push state — see docs/archive/2026-05-04-mqtt-push-listener-design.md
         self.last_update_was_push: bool = False
         self.last_push_report_type: str = ""
         self._push_callback_registered: bool = False

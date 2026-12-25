@@ -41,7 +41,11 @@ body:
         - HERMES
         - ECCO HCM
         - SOLO HCM
+        - EASY / PLOOM
+        - EASY HCM
+        - FLAT
         - Kochfeld IND7705HC
+        - Backofen EB8313HC
     validations:
       required: true
 

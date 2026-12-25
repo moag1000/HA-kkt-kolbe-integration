@@ -1,69 +1,12 @@
-# Home Assistant Version Features Reference
+# Home-Assistant-Versionen
 
-Diese Dokumentation enthält alle relevanten Home Assistant Features und wann sie eingeführt wurden.
-Wird verwendet um die Mindestversion der Integration schrittweise anzuheben.
-
----
-
-## Feature Timeline
-
-### Home Assistant 2024.1
-- **Valve Entity Type** - Neuer Entity-Typ für Ventile
-- **Entity Registry Improvements** - Bessere Entity-Verwaltung
-
-### Home Assistant 2024.2
-- **Icon Translations** - Icons via `icons.json` statt Property-Methoden
-- **More Voice Features** - Verbesserte Sprachsteuerung
-
-### Home Assistant 2024.4
-- **Labels/Categories** - Entities können kategorisiert werden
-- **Organize Features** - Bessere Organisation von Entities
-
-### Home Assistant 2024.5
-- **Smaller Core** - Performance-Verbesserungen
-- **Entity Descriptions** - Dataclass-basierte Entity-Definitionen
-
-### Home Assistant 2024.6
-- **Model IDs for Devices** - `model` Feld für Geräte
-- **Visibility Options** - Entities können versteckt werden
-- **Extra State Attributes Deprecation** - Start der Deprecation (entfernt in 2024.12)
-- **`_unrecorded_attributes`** - Attribute von DB-Recording ausschließen
-
-### Home Assistant 2024.8
-- **Services renamed to Actions** - Terminologie-Änderung
-- **Multi-press Events** - Separate Event-Typen für Mehrfach-Klicks
-- **Beautiful Badges** - Neue Dashboard-Badges
-
-### Home Assistant 2024.10
-- **Button Entity Classification** - `IDENTIFY` Buttons müssen `DIAGNOSTIC` sein
-- **Matter 1.3 Power/Energy Sensors** - Neue Sensor-Typen
-- **Calories Unit** - Neue Einheit für Energie-Entities
-
-### Home Assistant 2024.11
-- **Config Flow Improvements** - Bessere Fehlerbehandlung
-- **Coordinator Improvements** - Performance-Optimierungen
-
-### Home Assistant 2024.12
-- **Extra State Attributes Removed** - Deprecated Attributes entfernt
-- **Scene Improvements** - Bessere Szenen-Unterstützung
-
-### Home Assistant 2025.1 - 2025.5
-- **`suggested_display_precision`** - Default-Präzision für Sensoren basierend auf Device Class
-- **`has_entity_name = True`** - Pflicht für neue Integrationen
-- **Translation Key Improvements** - Bessere Übersetzungsunterstützung
-
-### Home Assistant 2025.6 - 2025.11
-- **DataUpdateCoordinator Backoff** - `retry_after` Parameter für Rate-Limiting
-- **OAuth2 Error Handling** - `ImplementationUnavailableError` Exception
-- **Store Serialization Control** - `serialize_in_event_loop` Parameter
-
-### Home Assistant 2025.12
-- **Labs Framework** - Experimentelle Features für User aktivierbar
-- **Service Translation Placeholders** - Dynamische Service-Beschreibungen
-- **Purpose-Specific Triggers** - Spezifische Trigger für Automationen
-- **Energy Dashboard Power Sensors** - Echtzeit-Power neben Energy
+Welche Home-Assistant-Änderungen die Integration betreffen und welche Mindestversion gilt.
 
 ---
+
+## Für diese Integration relevante Änderungen
+
+Ältere Versionen als die Mindestversion spielen keine Rolle mehr und sind hier nicht mehr aufgeführt.
 
 ### Home Assistant 2026.x (für diese Integration relevant)
 - **2026.3** - Lokale Brand-Bilder (`custom_components/<domain>/brand/`) werden angezeigt und haben Vorrang
@@ -91,28 +34,27 @@ getestete HA-Version.
 
 ---
 
-## Syntax für manifest.json
+## Wo die Mindestversion steht
+
+Die Mindestversion steht in `hacs.json` (nicht in `manifest.json`):
 
 ```json
 {
-  "domain": "kkt_kolbe",
   "name": "KKT Kolbe Integration",
-  "homeassistant": "2024.6.0",
-  "version": "3.0.0",
-  ...
+  "homeassistant": "2026.9.0",
+  "zip_release": true,
+  "filename": "kkt_kolbe.zip"
 }
 ```
 
-Wenn die HA-Version niedriger ist als die Mindestversion:
-- HACS zeigt Warnung an
-- Installation/Update wird blockiert
-- User muss erst HA aktualisieren
+Ist die installierte Home-Assistant-Version älter, bietet HACS das Update nicht an.
 
 ---
 
 ## Referenzen
 
 - [Integration Manifest Docs](https://developers.home-assistant.io/docs/creating_integration_manifest/)
+- [HACS: hacs.json](https://hacs.xyz/docs/publish/start/#hacsjson)
 - [Entity Documentation](https://developers.home-assistant.io/docs/core/entity/)
 - [Sensor Entity Docs](https://developers.home-assistant.io/docs/core/entity/sensor/)
 - [DataUpdateCoordinator](https://developers.home-assistant.io/docs/integration_fetching_data/)

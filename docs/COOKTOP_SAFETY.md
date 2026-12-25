@@ -1,120 +1,82 @@
-# 🔥 Induktionskochfeld Sicherheitshinweise
+# Kochfeld sicher steuern
 
-## 🤝 Manuelle Bestätigung erforderlich
+Ein Kochfeld ist kein Lichtschalter. Ein falscher Befehl, ein Missverständnis eines
+Sprachassistenten oder eine Automation mit Denkfehler kann eine heiße Zone hinterlassen. Diese
+Seite sagt, was die Integration absichert und was du selbst beachten solltest.
 
-### 📱 Wie funktioniert Remote-Steuerung?
+## Kurz
 
-**Gleiche Sicherheit wie in der Tuya App:**
+- **Automationen dürfen ausschalten, warnen und überwachen. Einschalten nur von Hand.**
+- Kochfeld-Entitäten **nicht** für Assist, KI-Agents, Alexa, Google oder HomeKit freigeben
+  (**Einstellungen → Sprachassistenten → Entitäten freigeben**).
+- Die Kindersicherung am Gerät gibt es auch als Schalter in Home Assistant. Lass sie an, wenn
+  Kinder im Haus sind.
+- Im Zweifel: Gerät am Gerät selbst oder an der Sicherung ausschalten.
 
-1. **Befehl senden** (Home Assistant/Tuya App)
-   ```
-   "Zone 1 auf Stufe 5 setzen"
-   ```
+## Was die Integration absichert
 
-2. **Kochfeld reagiert**
-   - 🔊 **Piep-Ton** ertönt
-   - 💡 **Display zeigt Warnung**
-   - ⏰ **30 Sekunden Timeout** startet
+- **Zonenwerte werden geprüft.** Alle Zonen stehen in einem gemeinsamen Datenpunkt. Die
+  Integration schreibt eine Zone nur, wenn das Gerät den aktuellen Wert gemeldet hat und er sich
+  lesen lässt. Sonst lehnt sie den Befehl ab, statt auf ein leeres Feld zu schreiben und dabei
+  andere Zonen zu verändern. Stufe und Zonennummer werden auf den erlaubten Bereich geprüft.
+- **Ausfall wird sichtbar.** Ist das Kochfeld nicht erreichbar, werden seine Entitäten
+  „nicht verfügbar“, statt eine alte, vielleicht eingeschaltete Zone als aktuell zu zeigen.
+- **Notaus.** `kkt_kolbe.emergency_stop` (mit `confirm: true`) schaltet alle KKT-Kolbe-Geräte über
+  ihren Hauptschalter aus, `kkt_kolbe.bulk_power_off` gezielt nur die Kochfelder.
+- **Ereignisse.** Die Entität „Geräte-Ereignisse“ meldet `zone_error`, wenn eine Zone einen
+  Fehler hat.
 
-3. **Physische Bestätigung nötig**
-   - 👤 **Person muss vor Ort sein**
-   - 🔘 **Bestätigungstaste drücken** (meist mittlere Taste)
-   - ✅ **Erst dann wird Befehl ausgeführt**
+## Bestätigung am Gerät
 
-4. **Ohne Bestätigung**
-   - ❌ **Befehl wird abgebrochen**
-   - 🔕 **Kochfeld bleibt unverändert**
+Viele Tuya-Kochfelder führen Fernbefehle, die eine Zone einschalten oder hochstellen, erst aus,
+wenn jemand am Gerät bestätigt (Piepton, Anzeige im Display). Das ist eine Schutzfunktion der
+Firmware, kein Fehler der Integration, und lässt sich nicht umgehen. Ob und wie das beim
+IND7705HC mit deiner Firmware so ist, steht in der Bedienungsanleitung; Rückmeldungen dazu gern
+als [Issue](https://github.com/moag1000/HA-kkt-kolbe-integration/issues).
 
-### 🛡️ Warum diese Sicherheit?
+Passiert nach einem Befehl „nichts“:
 
-**Tuya API Sicherheitsfeature:**
-- 🚫 **Verhindert versehentliche Aktivierung**
-- 👨‍👩‍👧‍👦 **Schutz vor unbeaufsichtigter Nutzung**
-- 🔥 **Brandschutz** durch Anwesenheitspflicht
-- 📱 **Standard in allen Tuya Kochfeld-Apps**
+1. Aufs Display schauen: Wartet das Kochfeld auf eine Bestätigung?
+2. Ist die Kindersicherung an? Dann nimmt das Kochfeld möglicherweise keine Befehle an.
+3. Ist die Entität verfügbar? Siehe [TROUBLESHOOTING.md](../TROUBLESHOOTING.md).
+4. Debug-Protokoll einschalten (**Einstellungen → Geräte & Dienste → KKT Kolbe → ⋮ →
+   Debug-Protokollierung aktivieren**) und den Befehl wiederholen.
 
-### ❗ Das ist KEIN Bug!
+## Gute und schlechte Automationen
 
-**Häufige Missverständnisse:**
-- ❌ "Die Integration funktioniert nicht"
-- ❌ "Local Tuya ist defekt"
-- ❌ "Home Assistant kann das Kochfeld nicht steuern"
+Gut, weil sie nur ausschaltet:
 
-**✅ Korrekte Erklärung:**
-- ✅ **Tuya API Sicherheitsfeature**
-- ✅ **Gleiche Bestätigung wie in Smart Life App**
-- ✅ **Gewollte Sicherheitsmaßnahme**
-
-### 🎯 Praktische Nutzung
-
-**Sinnvolle Automation:**
 ```yaml
-# ✅ GUTES Beispiel: Warnung vor dem Kochen
-automation:
-  - alias: "Kochfeld bereit machen"
-    trigger:
-      - platform: time
-        at: "18:00:00"
-    action:
-      - service: notify.mobile_app
-        data:
-          message: "Kochfeld bereit zum Einschalten (Bestätigung am Gerät nötig)"
+alias: "Kochfeld aus, wenn niemand zu Hause ist"
+triggers:
+  - trigger: numeric_state
+    entity_id: zone.home
+    below: 1
+    for:
+      minutes: 5
+actions:
+  - action: kkt_kolbe.bulk_power_off
+    data:
+      device_types:
+        - cooktop
+      confirm: true
 ```
 
-**❌ Problematische Automation:**
+Schlecht, weil sie ohne Aufsicht einschaltet:
+
 ```yaml
-# ❌ SCHLECHT: Automatisches Einschalten ohne Person
-automation:
-  - alias: "Auto-Kochen" # GEHT NICHT!
-    trigger:
-      - platform: state
-        entity_id: person.michael
-        to: "home"
-    action:
-      - service: number.set_value # Braucht Bestätigung!
-        target:
-          entity_id: number.cooktop_zone1_power
-        data:
-          value: 5
+# NICHT so: schaltet eine Zone ein, sobald jemand nach Hause kommt
+alias: "Auto-Kochen"
+triggers:
+  - trigger: state
+    entity_id: person.jemand
+    to: "home"
+actions:
+  - action: number.set_value
+    target:
+      entity_id: number.kochfeld_zone_1_leistungsstufe
+    data:
+      value: 5
 ```
 
-### 🔧 Debugging-Tipps
-
-**Falls "nichts passiert":**
-
-1. **Prüfen Sie das Kochfeld-Display**
-   - Zeigt es eine Warnung?
-   - Blinkt eine LED?
-   - Ertönt ein Piep-Ton?
-
-2. **Bestätigungstaste finden**
-   - Meist mittlere Touch-Taste
-   - Oder spezielle "Confirm" Taste
-   - Im Handbuch nachschlagen
-
-3. **Timing beachten**
-   - Ca. 30 Sekunden Zeit für Bestätigung
-   - Nach Timeout: Befehl wiederholen
-
-4. **Home Assistant Logs prüfen**
-   ```yaml
-   logger:
-     logs:
-       custom_components.kkt_kolbe: debug
-   ```
-
-### 📞 Support
-
-**Bei Problemen NICHT melden:**
-- "Kochfeld reagiert nicht auf Befehle"
-- "Integration ist defekt"
-- "Remote-Steuerung funktioniert nicht"
-
-**Sondern verstehen:**
-- Dies ist normales, sicheres Verhalten
-- Bestätigung am Gerät ist erforderlich
-- API-Feature, nicht Integration-Bug
-
----
-
-**🎯 Fazit: Die manuelle Bestätigung ist ein wichtiges Sicherheitsfeature, das verhindert, dass Kochfelder unbeaufsichtigt ferngesteuert werden können.**
+Weitere Beispiele zum Überwachen: [AUTOMATION_EXAMPLES.md](AUTOMATION_EXAMPLES.md#kochfeld).

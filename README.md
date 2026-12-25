@@ -53,21 +53,21 @@ Was sich zuletzt geändert hat, steht im [Changelog](CHANGELOG.md).
 
 | Modell | Lüfter | Licht | RGB | Timer | Status |
 |--------|--------|-------|-----|-------|--------|
-| **HERMES & STYLE** | 5 Stufen | Helligkeit | 10 Modi | ✅ | ✅ Getestet |
-| **HERMES** | 5 Stufen | Helligkeit | 10 Modi | ✅ | ✅ Verfügbar |
+| **HERMES & STYLE** | 4 Stufen | Helligkeit | 10 Modi | ✅ | ✅ Getestet |
+| **HERMES** | 4 Stufen | Helligkeit | 10 Modi | ✅ | ✅ Verfügbar |
 | **ECCO HCM** | 9 Stufen | Multi | 4 Modi | ✅ | ✅ Verfügbar |
 | **SOLO HCM** | 9 Stufen | Multi | 4 Modi | ✅ | ✅ Verfügbar |
-| **EASY / PLOOM** | 10 Stufen | ✅ | 10 Modi | ✅ | ✅ Verifiziert (Issue #5, #8) |
+| **EASY / PLOOM** | 9 Stufen | ✅ | 10 Modi | ✅ | ✅ Verifiziert (Issue #5, #8) |
 | **EASY HCM** | 9 Stufen | Multi | 4 Modi | ✅ | 🧪 Ungetestet |
-| **FLAT** | 5 Stufen | ✅ | - | ✅ | ✅ Verfügbar |
+| **FLAT** | 4 Stufen | ✅ | - | ✅ | ✅ Verfügbar |
 
-EASY9005SM (90cm) ist HERMES-basiert mit 10 Lüfterstufen, PLOOM6005 (G/M/S) nutzt dieselben DPs. EASY909SHCM (90cm) und EASY609SHCM (60cm) gehören zur HCM-Familie wie ECCO/SOLO (Produkt-ID `xfw4ckzxljs4ncta`).
+EASY9005SM (90cm) ist HERMES-basiert mit 9 Lüfterstufen, PLOOM6005 (G/M/S) nutzt dieselben DPs. EASY909SHCM (90cm) und EASY609SHCM (60cm) gehören zur HCM-Familie wie ECCO/SOLO (Produkt-ID `xfw4ckzxljs4ncta`).
 
 ### Induktionskochfeld
 
 | Modell | Zonen | Features | Status |
 |--------|-------|----------|--------|
-| **IND7705HC** | 5 | Power 0-25, Timer, Temp, Boost, Flex | ✅ Getestet |
+| **IND7705HC** | 5 | Leistung 0-25, Timer, Kerntemperaturfühler, Boost, Flex, BBQ | ✅ Getestet |
 
 ### Backofen
 
@@ -85,12 +85,12 @@ EB8313HC: Product Key `be8ooigdvjvy1q4a`, Protocol 3.4, DPs 101-120. DPs ermitte
 | **EB8313ED** | Tuya/SmartLife, Kerntemperaturfühler | DPs unbekannt - Tester gesucht |
 
 Falls du einen dieser Backöfen besitzt, hilf uns die korrekten DPs zu ermitteln:
-[Issue erstellen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=new_device.md)
+[Issue erstellen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=new_device.yml)
 
 ### Weitere Geräte gesucht
 
 Hast du ein KKT Kolbe Gerät mit WiFi das hier nicht aufgeführt ist?
-[Issue erstellen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=new_device.md)
+[Issue erstellen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=new_device.yml)
 
 ---
 
@@ -119,6 +119,39 @@ Hast du ein KKT Kolbe Gerät mit WiFi das hier nicht aufgeführt ist?
 | Manual (tinytuya) | Nein | Schwer | - |
 
 **[SmartLife Setup →](docs/SMARTLIFE_SETUP.md)** | **[tinytuya Guide →](known_configs/tinytuya_cloud_api_guide.md)** | **[Developer Guide →](docs/DEVELOPER_GUIDE.md)**
+
+---
+
+### Optionen und Änderungen nach dem Setup
+
+Am Gerät unter **⋮ → Neu konfigurieren**:
+
+| Einstellung | Wirkung |
+|-------------|---------|
+| Adresse und Local Key | IP-Adresse und Local Key ändern, Verbindung wird vorher getestet |
+| Modell | Anderes Geräteprofil wählen, falls die Erkennung falsch lag |
+| Erweiterte Entitäten | Zusätzliche Entitäten wie Lüfterstufe als Auswahl, RGB-Modus, Filterstatus (Standard: an) |
+| Lüfter beim Einschalten aus lassen | Nur Hauben: Einschalten von Licht oder Haube startet den Lüfter nicht mit |
+
+Am SmartLife-Konto: **Gerät hinzufügen** für weitere Geräte, **Neu konfigurieren** für eine neue
+Anmeldung.
+
+### Wie die Daten aktualisiert werden
+
+- **Lokal:** Das Gerät meldet Änderungen sofort über die offene Verbindung (Push), zusätzlich fragt
+  die Integration alle 30 Sekunden ab.
+- **SmartLife-Cloud:** Änderungen kommen per MQTT-Push der Tuya-Cloud, dazu eine Abfrage alle 30
+  Sekunden.
+- **Tuya IoT Platform:** Abfrage alle 30 Sekunden.
+- Nach einem Befehl zeigt Home Assistant den neuen Wert sofort an, bis das Gerät ihn bestätigt
+  (höchstens 8 Sekunden).
+
+### Entfernen
+
+1. **Einstellungen → Geräte & Dienste → KKT Kolbe**, am Eintrag **⋮ → Löschen**. Bei einem
+   SmartLife-Konto lässt sich auch nur ein einzelnes Gerät darunter löschen.
+2. Für die komplette Deinstallation danach in HACS **KKT Kolbe Integration → ⋮ → Entfernen** und
+   Home Assistant neu starten.
 
 ---
 
@@ -158,6 +191,7 @@ In Automationen also auch `unavailable` bedenken: „Licht ist nicht an“ stimm
     data:
       message: "{{ status.statuses }}"
   ```
+- **Alle Actions** mit Kurzbeschreibung: [docs/AUTOMATION_EXAMPLES.md](docs/AUTOMATION_EXAMPLES.md#actions-der-integration).
 - **Assist / KI-Agents:** Haube, Licht und Lüfter lassen sich per Assist oder einem LLM-Agent steuern („Stell die Dunstabzugshaube auf Stufe 3“), wenn die Entities unter *Einstellungen → Sprachassistenten → Entitäten freigeben* freigegeben sind.
 
 > ⚠️ **Sicherheit Kochfeld:** Gib Kochfeld-Entities (Zonen, Leistung, Timer, Hauptschalter) **nicht** für Sprachassistenten oder KI-Agents frei. Ein missverstandener Befehl darf keine Kochzone einschalten. Mehr dazu in [docs/COOKTOP_SAFETY.md](docs/COOKTOP_SAFETY.md).
@@ -171,10 +205,13 @@ In Automationen also auch `unavailable` bedenken: „Licht ist nicht an“ stimm
 | SmartLife Setup | [docs/SMARTLIFE_SETUP.md](docs/SMARTLIFE_SETUP.md) |
 | Troubleshooting | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Blueprints | [blueprints/README.md](blueprints/README.md) |
-| HomeKit Integration | [docs/HOMEKIT.md](docs/HOMEKIT.md) |
-| Automation Examples | [docs/AUTOMATION_EXAMPLES.md](docs/AUTOMATION_EXAMPLES.md) |
+| Apple Home / Siri | [docs/HOMEKIT.md](docs/HOMEKIT.md) |
+| Automationen und Actions | [docs/AUTOMATION_EXAMPLES.md](docs/AUTOMATION_EXAMPLES.md) |
 | Kochfeld-Sicherheit | [docs/COOKTOP_SAFETY.md](docs/COOKTOP_SAFETY.md) |
-| Developer Guide | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
+| Entwickler-Leitfaden | [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md) |
+| Beitragen | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Sicherheit | [SECURITY.md](SECURITY.md) |
+| Alle Dokumente | [docs/README.md](docs/README.md) |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) |
 
 ---
@@ -222,8 +259,8 @@ Der gesamte Quellcode ist Open Source und einsehbar.
 
 ## Contributing
 
-- **Bug Reports**: [Issue erstellen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues)
-- **Feature Requests**: [Discussion starten](https://github.com/moag1000/HA-kkt-kolbe-integration/discussions)
+- **Bug Reports**: [Issue erstellen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=bug_report.yml)
+- **Feature Requests**: [Idee vorschlagen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=feature_request.yml)
 - **Pull Requests**: Willkommen!
 - **Hardware Tests**: Besonders wertvoll!
 
@@ -234,7 +271,7 @@ Der gesamte Quellcode ist Open Source und einsehbar.
 | Kanal | Link |
 |-------|------|
 | GitHub Issues | [Bug Reports](https://github.com/moag1000/HA-kkt-kolbe-integration/issues) |
-| Discussions | [Community](https://github.com/moag1000/HA-kkt-kolbe-integration/discussions) |
+| Fehlerbehebung | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 
 ---
 

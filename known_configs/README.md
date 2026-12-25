@@ -1,39 +1,36 @@
-# Known Device Configurations
+# Bekannte Gerätedaten
 
-Dieses Verzeichnis enthält Referenzdaten für unterstützte KKT Kolbe Geräte.
+Referenzdaten zu den unterstützten Geräten. Maßgeblich für die Integration ist das Profil in
+`custom_components/kkt_kolbe/device_types.py` (`KNOWN_DEVICES`); diese Dateien sind die Quellen
+dafür.
 
-## Struktur
+## Dateien
 
-| Datei | Beschreibung |
-|-------|-------------|
-| `*_datenpunkte.md` | Dokumentation aller Datenpunkte (DPs) pro Gerät |
-| `*_things_data_model.json` | Tuya API Things Data Model Export |
-| `*_properties.json` | Geräte-Properties aus der API |
-| `*_property_codes.txt` | Liste der Property-Codes |
-| `*_api_curl_request_example*.txt` | API Request Beispiele (anonymisiert) |
+| Datei | Inhalt |
+|-------|--------|
+| `*_datenpunkte.md` | Datenpunkte (DPs) pro Modell, mit Quelle und Abgleich |
+| `*_things_data_model.json` | „Query Things Data Model“ aus der Tuya IoT Platform |
+| `*_properties.json`, `*_property_codes.txt` | Eigenschaften und Codes aus der Tuya-API |
+| `*_api_curl_request_example*.txt` | Beispielanfragen an die Tuya-API (anonymisiert) |
+| `*_category_info.json` | Tuya-Kategorien `yyj` (Haube), `dcl` (Kochfeld), `xfj` |
+| `datenmodell_aussagen.md` | Was das Tuya-Datenmodell aussagt und was nicht |
+| `tinytuya_cloud_api_guide.md` | Local Key und Geräte-ID mit tinytuya auslesen |
 
 ## Geräte
 
-### Verifiziert
-- **HERMES & STYLE** - Dunstabzugshaube, 5 Stufen, RGB, Helligkeit
-- **HERMES** - Dunstabzugshaube, 5 Stufen, RGB, Helligkeit
-- **FLAT** - Dunstabzugshaube, 5 Stufen, ohne RGB
-- **ECCO HCM** - Dunstabzugshaube, 9 Stufen, RGBW, Dualfilter
-- **SOLO HCM** - Dunstabzugshaube, 9 Stufen, RGBW, Dualfilter
-- **IND7705HC** - Induktionskochfeld, 5 Zonen, Bitfield-DPs
+| Modell | Profil | Lüfter | Besonderheiten | Stand |
+|--------|--------|--------|----------------|-------|
+| HERMES & STYLE | `hermes_style_hood` | 4 Stufen | RGB (DP 101), Helligkeit | am echten Gerät getestet |
+| HERMES | `hermes_hood` | 4 Stufen | RGB, Helligkeit | Belegung wie HERMES & STYLE |
+| FLAT | `flat_hood` | 4 Stufen | ohne RGB | aus Tuya-Daten |
+| EASY9005SM, PLOOM6005 | `easy_hood` | 9 Stufen | HERMES-Belegung, RGB auf DP 102 | Community (Issue #5, #8) |
+| ECCO HCM | `ecco_hcm_hood` | 9 Stufen | RGBW, Kohle- und Metallfilter | aus Tuya-Daten |
+| SOLO HCM | `solo_hcm_hood` | 9 Stufen | wie ECCO HCM | aus Tuya-Daten, Abgleich mit tuya-local in `SOLO_HCM_datenpunkte.md` |
+| EASY909SHCM, EASY609SHCM | `easy_hcm_hood` | 9 Stufen | HCM-Belegung | ungetestet (DPs aus tuya-local #5332) |
+| IND7705HC | `ind7705hc_cooktop` | – | 5 Zonen in Bitfeld-DPs | siehe `IND7705HC_datenpunkte.md` |
+| EB8313HC | `eb8313hc_oven` | – | Programme, Temperatur, Timer, Tür | DPs aus echtem Gerät (Issue #6), Integration ungetestet |
 
-### Verifiziert durch Community (Issue #5, #8)
-- **EASY** - EASY9005SM, EASY909SHCM, EASY609SHCM (HERMES-basiert, Model-ID: e1my0pj8, 10 Stufen, RGB DP 102)
-- **PLOOM** - PLOOM6005 G/M/S (identische DPs wie EASY, gleiche Model-ID: e1my0pj8, Issue #8)
+Gesucht werden Tester für die Backöfen **EB8317HC** (vermutlich wie EB8313HC) und **EB8313ED**
+(mit Kerntemperaturfühler, DPs unbekannt).
 
-### DPs ermittelt durch Community (Issue #6) — Integration ungetestet
-- **EB8313HC** - Backofen, WiFi/Tuya, Protocol 3.4, DPs 101-120 (Product Key: be8ooigdvjvy1q4a). DPs aus echtem Gerät (@Lucky-ESA), Integration implementiert aber End-to-End ungetestet
-
-### In Vorbereitung (DPs unbekannt)
-- **EB8317HC** - Backofen, WiFi/Tuya - Tester gesucht (vermutlich identisch mit EB8313HC)
-- **EB8313ED** - Backofen, WiFi/Tuya, Kerntemperaturfühler - Tester gesucht
-
-## Für Entwickler
-
-Diese Dateien dienen als Referenz beim Hinzufügen neuer Geräte.
-Siehe [Developer Guide](../docs/DEVELOPER_GUIDE.md) für Details.
+Wie ein neues Profil entsteht: [docs/DEVELOPER_GUIDE.md](../docs/DEVELOPER_GUIDE.md).

@@ -1,65 +1,61 @@
-# Contributing to KKT Kolbe Integration
+# Beitragen
 
-Vielen Dank für dein Interesse an diesem Projekt!
+Danke für dein Interesse! Am meisten helfen **Tests an echter Hardware**: Viele Geräteprofile
+sind aus Tuya-Daten gebaut und noch nicht an einem echten Gerät geprüft.
 
-## Schnellstart
+## Fehler melden
 
-### Bug melden
-1. [Issue erstellen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=bug_report.md)
-2. Home Assistant Version angeben
-3. Logs beifügen
+[Bug Report](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=bug_report.yml)
+mit Home-Assistant-Version, Integrationsversion, Modell, Einrichtungsweg und dem
+Diagnose-Download des Geräts (Geräteseite → ⋮ → Diagnose herunterladen). Hilfe zur Selbsthilfe:
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-### Neues Gerät anfragen
-1. [Device Request erstellen](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=new_device.md)
-2. Tuya IoT Platform Daten bereitstellen
+## Neues Gerät
 
-### Code beitragen
-1. Fork erstellen
-2. Feature Branch: `git checkout -b feature/mein-feature`
-3. Änderungen committen
-4. Pull Request erstellen
+[Geräteanfrage](https://github.com/moag1000/HA-kkt-kolbe-integration/issues/new?template=new_device.yml)
+erstellen. Am einfachsten richtest du das Gerät über SmartLife mit dem ähnlichsten Modell ein
+und hängst die Diagnose an; sie enthält Produkt-ID, Kategorie und alle Datenpunkt-Werte. Noch
+besser zusätzlich: „Query Things Data Model“ aus der Tuya IoT Platform
+(**Cloud → API Explorer → Device Management → Query Things Data Model**), dort stehen auch
+Wertebereiche und Enum-Werte.
 
-## Entwicklung
+Vor dem Einfügen entfernen: Local Key, volle Geräte-ID, IP-Adressen und Standort (`lat`, `lon`).
 
-### Setup
+Ältere KKT-Hauben (FREE, HERMES RGBW) nutzen Hekr/WISEN statt Tuya und passen nicht in diese
+Integration.
+
+## Code beitragen
+
 ```bash
-# Repository klonen
 git clone https://github.com/moag1000/HA-kkt-kolbe-integration.git
 cd HA-kkt-kolbe-integration
+uv venv -p 3.14 && source .venv/bin/activate
+uv pip install -r requirements_test.txt "mypy>=2.4" ruff
 
-# Dependencies installieren
-pip install -r requirements_test.txt
-
-# Tests ausführen
-pytest tests/ -v
+ruff check custom_components/ && ruff format --check custom_components/
+mypy custom_components/kkt_kolbe
+pytest tests/ -q -p no:cacheprovider --cov=custom_components/kkt_kolbe
 ```
 
-### Code Standards
-- Python 3.14 (Home Assistant ab 2026.9)
-- Type Hints verwenden
-- Home Assistant [Development Standards](https://developers.home-assistant.io/) folgen
-- Tests für neue Features
+Die CI prüft dasselbe (ruff, mypy strict, pytest gegen die getestete und die minimale
+Home-Assistant-Version, hassfest, HACS).
 
-### Wichtig bei Kochfeld-Code
-- Sicherheit hat oberste Priorität
-- Alle Eingaben validieren
-- Keine unbeabsichtigte Aktivierung ermöglichen
-- Ausgiebig testen
+- Kleine PRs, die Vorlage ausfüllen. Bei Kochfeld-Änderungen den Abschnitt dazu ernst nehmen.
+- Tests mit echten Config Entries (`MockConfigEntry` und echtes Setup), nicht nur Mocks.
+- Jede sichtbare Änderung kommt auf Deutsch unter `## [Unreleased]` in `CHANGELOG.md`.
+- `strings.json`, `translations/en.json` und `translations/de.json` haben dieselben Schlüssel.
+- Unique-IDs nie ändern ohne Migration der Entity Registry.
 
-## Hilfe benötigt
+Aufbau des Codes und wie ein neues Geräteprofil entsteht: [docs/DEVELOPER_GUIDE.md](docs/DEVELOPER_GUIDE.md).
+Ausführliche Regeln: [CLAUDE.md](CLAUDE.md).
 
-Besonders gesucht:
-- Hardware-Tests mit echten Geräten
-- Neue KKT Kolbe Modelle (VIVA, SANDRA, etc.)
-- Übersetzungen
-- Dokumentation
+## Kochfeld-Code
+
+Sicherheit geht vor. Keine Entität und keine Action darf eine Zone unbeabsichtigt einschalten.
+Werte und Zonennummern werden geprüft, und auf einen Bitfeld-Datenpunkt wird nur geschrieben,
+wenn sein aktueller Wert bekannt und lesbar ist.
 
 ## Kontakt
 
-- **Issues**: Bugs & Features
-- **Discussions**: Fragen & Ideen
-- **Security**: security@moag1000.de (für Sicherheitsprobleme)
-
----
-
-Detaillierte Informationen: [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)
+- **Issues:** Fehler, Geräte, Ideen
+- **Sicherheitsprobleme:** nicht öffentlich, siehe [SECURITY.md](SECURITY.md)
