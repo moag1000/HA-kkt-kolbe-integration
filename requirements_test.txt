@@ -9,4 +9,4 @@ tinytuya>=1.22.0
 tuya-device-sharing-sdk>=0.2.15
 # habluetooth 10 removed util.recover_adapter, which the pytest-homeassistant-custom-component
 # fixtures still patch (every test errors at setup). HA itself pins an older version.
-habluetooth<10
+habluetooth<11
