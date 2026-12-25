@@ -1902,7 +1902,8 @@ KNOWN_DEVICES: dict[str, dict[str, Any]] = {
     # === OVEN (Backofen) - DPs from real device via Issue #6 (@Lucky-ESA) ===
     # KKT Kolbe EB8313HC - Product key: be8ooigdvjvy1q4a, Protocol: 3.4
     # DPs 101-107 are active controls, DPs 108-120 are preset defaults
-    # NOTE: DPs verified from device data model, integration NOT yet tested end-to-end
+    # NOTE: DPs from the device data model; door, temperature, program, timer and start tested on a real oven
+    # (Issue #6). DP 106 pause logic unconfirmed, see known_configs/EB8313HC_datenpunkte.md
     "eb8313hc_oven": {
         "model_id": "be8ooigdvjvy1q4a",
         "category": CATEGORY_OVEN,
