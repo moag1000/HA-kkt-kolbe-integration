@@ -244,6 +244,7 @@ In Automationen also auch `unavailable` bedenken: „Licht ist nicht an“ stimm
 - [LocalTuya](https://github.com/rospogrigio/localtuya) - Tuya Protocol Patterns
 - [TuyaLocal](https://github.com/make-all/tuya-local) - Device Configurations
 - [kkt-kolbe-oven](https://github.com/kingjeykey/kkt-kolbe-oven) von kingjeykey und still-happy - am echten EB8313HC getestete Backofen-Datenpunkte (Tür, Fernstart, fehlende Ist-Temperatur)
+- [Naduras](https://github.com/Naduras) - Nachprüfen lokaler Schreibbefehle und saubere Zuordnung der Antworten (4.13.4)
 - [tuya-local PR 4734](https://github.com/make-all/tuya-local/pull/4734) von kordek212 - SOLO-HCM-Profil, Abgleich in `known_configs/SOLO_HCM_datenpunkte.md`
 
 ### KI-Entwicklung

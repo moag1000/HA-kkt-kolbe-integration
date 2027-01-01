@@ -124,7 +124,7 @@ body:
     attributes:
       label: Integration Version
       description: "Zu finden unter: HACS → KKT Kolbe → Versionsnummer"
-      placeholder: z.B. 4.13.3
+      placeholder: z.B. 4.13.4
     validations:
       required: true
 

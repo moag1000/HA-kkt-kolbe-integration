@@ -8,6 +8,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.13.4] - 2027-01-02
+
+### Fixed
+
+- **Ignorierte Befehle werden gemeldet**: Manche Hauben bestätigen einen lokalen Befehl, führen ihn aber nicht aus, zum Beispiel Ausschalten, kurz nachdem jemand am Bedienfeld gedrückt hat. Die Integration meldete Erfolg, die Anzeige sprang nach einigen Sekunden zurück und Automationen liefen weiter, als hätte es geklappt. Jetzt liest sie den Wert nach, sendet den Befehl einmal erneut und meldet danach einen Fehler. Das betrifft auch Werte, die das Gerät grundsätzlich nicht annimmt (z. B. RGB-Modus 0 bei EASY, #45). Automationen, die weiterlaufen sollen, brauchen an dieser Stelle `continue_on_error: true`. Gefunden und zuerst behoben von @Naduras.
+- **Verzögerte Anzeige bei lokaler Verbindung**: Meldete das Gerät von sich aus eine Änderung, kurz bevor die Integration etwas abfragte, hielt sie diese Meldung für die Antwort, und alle weiteren Antworten hinkten um eine hinterher. Solche Meldungen werden jetzt vor jeder Anfrage gelesen und sofort angezeigt. Ebenfalls von @Naduras gefunden.
+
+Beides ist mit nachgestellten Geräteantworten getestet, noch nicht an einer Haube, die Befehle ignoriert.
+
 ### Changed
 
 - **Dokumentation überarbeitet**: Automationsbeispiele, Apple Home, SmartLife-Einrichtung, Fehlerbehebung, Kochfeld-Sicherheit und Entwickler-Leitfaden beschreiben jetzt den aktuellen Stand. Vorher nutzten die Beispiele die alte YAML-Schreibweise und Entitäten, die es so nicht gibt (z. B. Licht als Schalter), HomeKit verlangte selbst gebaute Szenen statt der eingebauten, die Fehlerbehebung nannte falsche Kochfeld-Datenpunkte und riet bei abgelaufener Anmeldung zum Löschen der Integration, und der Entwickler-Leitfaden beschrieb Dateien, die es nicht mehr gibt. Neu in der README: Optionen nach dem Setup, wie die Daten aktualisiert werden, Entfernen. Alle Actions stehen mit Kurzbeschreibung in den Automationsbeispielen.
