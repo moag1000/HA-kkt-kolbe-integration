@@ -20,6 +20,9 @@ updates:
       # Pinned by Home Assistant (via pytest-homeassistant-custom-component);
       # a newer version cannot be installed next to it
       - dependency-name: zeroconf
+      # habluetooth 10 breaks the test fixtures, see requirements_test.txt
+      - dependency-name: habluetooth
+        versions: [">=10"]
     groups:
       test-requirements:
         patterns: ["*"]
