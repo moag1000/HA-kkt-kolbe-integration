@@ -21,7 +21,7 @@ PLATFORMS: Final[list[Platform]] = [
 ]
 
 # === VERSION ===
-VERSION: Final = "4.13.3"
+VERSION: Final = "4.13.4"
 
 # === CORE IDENTIFIERS ===
 DOMAIN: Final = "kkt_kolbe"
@@ -73,6 +73,12 @@ RUNTIME_SOCKET_RETRIES: Final = 2  # tinytuya retries once connected (detection 
 LOCAL_PUSH_CHECK_INTERVAL: Final = 1.0  # seconds
 DP_REFRESH_INTERVAL: Final = 60  # seconds between UPDATEDPS requests for DPs missing from a poll
 LOCAL_PUSH_READ_TIMEOUT: Final = 0.5  # socket timeout while reading a pushed frame
+LOCAL_PUSH_MAX_FRAMES: Final = 8  # read at most this many waiting frames before a request
+
+# A write the device acknowledged without reporting the new value is read back
+# after this delay and sent once more if the old value is still there
+SET_DP_ATTEMPTS: Final = 2
+SET_DP_VERIFY_DELAY: Final = 1.0  # seconds
 
 # === GLOBAL STORAGE ===
 GLOBAL_API_STORAGE_KEY: Final = f"{DOMAIN}_global_api"

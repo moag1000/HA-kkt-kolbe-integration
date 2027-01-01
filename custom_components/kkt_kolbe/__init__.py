@@ -833,6 +833,7 @@ async def _async_setup_device(
     # (RAW zone bitfields of the cooktop, see KKTKolbeTuyaDevice.expected_dps)
     if device is not None and effective_device_type in KNOWN_DEVICES:
         device.expected_dps = _entity_dps(KNOWN_DEVICES[effective_device_type])
+        device.momentary_dps = _momentary_dps(KNOWN_DEVICES[effective_device_type])
 
     # Store runtime data using modern pattern (HA 2024.6+)
     entry.runtime_data = KKTKolbeRuntimeData(
@@ -987,6 +988,12 @@ def _entity_dps(device: dict[str, Any]) -> list[int]:
             if isinstance(cfg, dict) and isinstance(cfg.get("dp"), int):
                 dps.add(cfg["dp"])
     return sorted(dps)
+
+
+def _momentary_dps(device: dict[str, Any]) -> frozenset[int]:
+    """Return the DPs of a device profile that fall back after a write (filter reset)."""
+    switches = device.get("entities", {}).get("switch", [])
+    return frozenset(cfg["dp"] for cfg in switches if cfg.get("name") == "Filter Reset")
 
 
 async def _async_shutdown_device(device: DeviceContext) -> None:

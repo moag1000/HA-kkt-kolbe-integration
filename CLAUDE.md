@@ -1,7 +1,7 @@
 # CLAUDE.md – KKT Kolbe Integration
 
 Arbeitswissen für Claude (und Menschen) zu dieser Custom Integration. Gilt zusammen mit
-den Skills unter `.claude/skills/`. Stand: 4.13.3 (Dezember 2026).
+den Skills unter `.claude/skills/`. Stand: 4.13.4 (Januar 2027).
 
 ## Projekt in Kürze
 
@@ -72,6 +72,11 @@ Nach einem Fehlschlag nur die betroffenen Tests erneut laufen lassen (`pytest te
 - **Schreiben**: immer über `pending_writes.async_write_dp()`. Der Overlay gilt pro Gerät
   und DP (8 s TTL) und wird von allen Entitäten über `effective_dps()` gelesen. Keine
   eigene optimistische Logik pro Entität.
+- **Lokale Anfragen**: tinytuya ordnet Antworten keiner Anfrage zu, es liefert die nächste Nachricht vom
+  Socket. Jeder Aufruf läuft deshalb über `_async_device_call()`, das wartende Frames vorher liest und als
+  Push weiterreicht. `async_set_dp()` liest den Wert nach, wenn die Antwort ihn nicht bestätigt, und wirft
+  nach zwei Versuchen `KKTDataPointError`. DPs, die von selbst zurückfallen (Filter-Reset), stehen in
+  `momentary_dps`.
 - **Kochfeld-Bitfelder** (`bitfield_utils.py`): Ein DP (z. B. 162) enthält alle Zonen.
   Schreiben nur auf einen gemeldeten, dekodierbaren Wert; sonst ablehnen statt auf
   ein leeres Feld zu schreiben. Wertebereich und Zonennummer prüfen.

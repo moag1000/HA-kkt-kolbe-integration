@@ -19,9 +19,12 @@ from .const import DEFAULT_CONNECTION_TIMEOUT
 from .const import DP_REFRESH_INTERVAL
 from .const import HEARTBEAT_INTERVAL
 from .const import LOCAL_PUSH_CHECK_INTERVAL
+from .const import LOCAL_PUSH_MAX_FRAMES
 from .const import LOCAL_PUSH_READ_TIMEOUT
 from .const import RUNTIME_SOCKET_RETRIES
 from .const import RUNTIME_SOCKET_TIMEOUT
+from .const import SET_DP_ATTEMPTS
+from .const import SET_DP_VERIFY_DELAY
 from .const import TCP_KEEPALIVE_COUNT
 from .const import TCP_KEEPALIVE_IDLE
 from .const import TCP_KEEPALIVE_INTERVAL
@@ -29,6 +32,7 @@ from .exceptions import KKTAuthenticationError
 from .exceptions import KKTConnectionError
 from .exceptions import KKTDataPointError
 from .exceptions import KKTTimeoutError
+from .pending_writes import same_dp_value
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -81,6 +85,9 @@ class KKTKolbeTuyaDevice:
         # missing ones are requested with UPDATEDPS and arrive as pushed frames.
         self.expected_dps: list[int] = []
         self._last_dp_refresh: float = 0.0
+        # DPs that trigger something and fall back on their own (filter reset):
+        # reading the old value back after a write is normal for them.
+        self.momentary_dps: frozenset[int] = frozenset()
 
         # Connection statistics for diagnostics
         self._connection_stats: dict[str, Any] = {
@@ -125,19 +132,45 @@ class KKTKolbeTuyaDevice:
             with contextlib.suppress(Exception):
                 device.close()
 
-    async def _async_device_call(self, func: Callable[..., Any], *args: Any, timeout: float) -> Any:
-        """Run one tinytuya call on the shared socket, serialized and with timeout."""
-        async with self._io_lock:
-            device = self._device
-            if device is None:
-                raise KKTConnectionError(
-                    operation="device_call", device_id=self.device_id[:8], reason="Device not connected"
+    async def _async_device_call(self, func: Callable[..., Any] | None, *args: Any, timeout: float) -> Any:
+        """Run one tinytuya call on the shared socket, serialized and with timeout.
+
+        Frames the device pushed before the call are read first and handed to
+        the listeners. ``func=None`` only reads those.
+        """
+        frames: list[Any] = []
+        try:
+            async with self._io_lock:
+                device = self._device
+                if device is None:
+                    raise KKTConnectionError(
+                        operation="device_call", device_id=self.device_id[:8], reason="Device not connected"
+                    )
+                result = await asyncio.wait_for(
+                    self._run_executor_job(self._call_after_waiting_frames, device, frames, func, *args),
+                    timeout=timeout,
                 )
-            result = await asyncio.wait_for(self._run_executor_job(func, *args), timeout=timeout)
-            self._last_io = time.monotonic()
-            # tinytuya opens a new socket after every reconnect
-            self._configure_socket_keepalive(device)
-            return result
+                self._last_io = time.monotonic()
+                # tinytuya opens a new socket after every reconnect
+                self._configure_socket_keepalive(device)
+                return result
+        finally:
+            for frame in frames:
+                self._publish_pushed(frame)
+
+    def _call_after_waiting_frames(
+        self, device: Any, frames: list[Any], func: Callable[..., Any] | None, *args: Any
+    ) -> Any:
+        """Read the socket empty into ``frames``, then run the call (executor).
+
+        tinytuya does not match replies to requests: a call returns the next
+        message it finds on the socket. A status frame still waiting there
+        would be taken for the reply, and every later reply would lag behind
+        by one.
+        """
+        while len(frames) < LOCAL_PUSH_MAX_FRAMES and self._socket_has_data(device):
+            frames.append(self._receive_pushed(device))
+        return func(*args) if func is not None else None
 
     def add_status_listener(self, listener: Callable[[dict[str, Any]], None]) -> Callable[[], None]:
         """Register a callback for DPs the device pushes over the local socket.
@@ -192,7 +225,7 @@ class KKTKolbeTuyaDevice:
                 continue
             try:
                 if self._socket_has_data(device):
-                    await self._async_read_pushed_status(device)
+                    await self._async_device_call(None, timeout=5.0)
                     continue
                 if time.monotonic() - self._last_io < HEARTBEAT_INTERVAL:
                     continue
@@ -218,9 +251,6 @@ class KKTKolbeTuyaDevice:
 
     def _receive_pushed(self, device: Any) -> Any:
         """Read one pushed frame with a short timeout (runs in the executor)."""
-        # A poll may have read the frame between the check and taking the lock
-        if not self._socket_has_data(device):
-            return None
         try:
             device.set_socketTimeout(LOCAL_PUSH_READ_TIMEOUT)
             return device.receive()
@@ -228,9 +258,8 @@ class KKTKolbeTuyaDevice:
             with contextlib.suppress(Exception):
                 device.set_socketTimeout(RUNTIME_SOCKET_TIMEOUT)
 
-    async def _async_read_pushed_status(self, device: Any) -> None:
-        """Read a frame the device pushed and hand its DPs to the listeners."""
-        result = await self._async_device_call(self._receive_pushed, device, timeout=5.0)
+    def _publish_pushed(self, result: Any) -> None:
+        """Hand the DPs of a frame the device pushed to the listeners."""
         if not isinstance(result, dict):
             return
         dps = result.get("dps")
@@ -921,9 +950,74 @@ class KKTKolbeTuyaDevice:
             raise KKTConnectionError(operation="update_status", device_id=self.device_id[:8], reason=str(e)) from e
 
     async def async_set_dp(self, dp: int, value: Any) -> bool:
-        """Set data point value asynchronously with explicit data point writing logic."""
-        await self.async_ensure_connected()
+        """Write a data point and make sure the device took the value.
 
+        Some firmwares acknowledge a write and ignore it (e.g. while the hood
+        is operated at its own panel). If the reply does not report the new
+        value, the state is read back; a DP that still holds its old value is
+        written once more and then reported as failed.
+
+        Raises:
+            KKTDataPointError: The write failed or the device ignored it.
+        """
+        await self.async_ensure_connected()
+        before = self.get_dp_value(dp)
+
+        for attempt in range(1, SET_DP_ATTEMPTS + 1):
+            result = await self._async_write_dp(dp, value)
+            self._publish_pushed(result)
+            if self._reports_dp(result, dp, value):
+                _LOGGER.debug("Set DP %s to %s", dp, value)
+                return True
+            if before is None or same_dp_value(before, value) or dp in self.momentary_dps:
+                # Nothing to compare with: the old value is unknown, equal to
+                # the new one, or expected to come back
+                _LOGGER.debug("Device acknowledged DP %s = %s without reporting a change", dp, value)
+                return True
+            if not await self._async_dp_unchanged(dp, before):
+                return True
+            _LOGGER.debug("Device ignored DP %s = %s (attempt %d of %d)", dp, value, attempt, SET_DP_ATTEMPTS)
+
+        raise KKTDataPointError(
+            operation="set_dp",
+            device_id=self.device_id[:8],
+            data_point=dp,
+            reason=f"the device ignored the value {value} and kept {before}",
+        )
+
+    @staticmethod
+    def _reports_dp(result: Any, dp: int, value: Any) -> bool:
+        """Return True if a reply reports the DP with the given value."""
+        dps = result.get("dps") if isinstance(result, dict) else None
+        return isinstance(dps, dict) and same_dp_value(dps.get(str(dp), dps.get(dp)), value)
+
+    async def _async_dp_unchanged(self, dp: int, before: Any) -> bool:
+        """Return True if the device still reports the value from before a write.
+
+        Any other value counts as accepted: a device may adjust what it was
+        sent, and a zone bitfield also changes when another zone does. A
+        failed read says nothing about the write, which was acknowledged.
+        """
+        await asyncio.sleep(SET_DP_VERIFY_DELAY)
+        if not same_dp_value(self.get_dp_value(dp), before):
+            # Already reported as a pushed frame
+            return False
+        if self._device is None:
+            return False
+        try:
+            status = await self._async_device_call(self._device.status, timeout=10.0)
+        except asyncio.CancelledError:
+            self._drop_device()
+            raise
+        except Exception as err:
+            _LOGGER.debug("Could not read DP %s back from %s: %s", dp, self.device_id[:8], err)
+            self._drop_device()
+            return False
+        self._publish_pushed(status)
+        return self._reports_dp(status, dp, before)
+
+    async def _async_write_dp(self, dp: int, value: Any) -> Any:
+        """Send one write and return tinytuya's reply; raise if it failed."""
         if not self._device:
             raise KKTConnectionError(operation="set_dp", device_id=self.device_id[:8], reason="Device not connected")
 
@@ -956,11 +1050,4 @@ class KKTKolbeTuyaDevice:
             self._drop_device()
             reason = result.get("Error") or f"tinytuya error {error_code}"
             raise KKTDataPointError(operation="set_dp", device_id=self.device_id[:8], data_point=dp, reason=reason)
-
-        if result is None:
-            # The device acknowledged the command but reported no change: the
-            # DP already had this value, or the firmware ignores the value.
-            _LOGGER.debug("Device acknowledged DP %s = %s without reporting a change", dp, value)
-        else:
-            _LOGGER.debug("Set DP %s to %s", dp, value)
-        return True
+        return result
