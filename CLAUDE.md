@@ -42,6 +42,10 @@ mypy custom_components/kkt_kolbe
 pytest tests/ -q -p no:cacheprovider --cov=custom_components/kkt_kolbe
 ```
 
+Vor jedem Merge: `scripts/ci` (alles oben plus Tests gegen die Mindestversion). Ist es grün, wird
+gepusht und gemergt, ohne auf GitHub zu warten; hassfest und HACS prüft GitHub danach auf `main`.
+`MIN_TEST_PACKAGE` steht dort und in `validate.yml`, beide gemeinsam anheben.
+
 Nach einem Fehlschlag nur die betroffenen Tests erneut laufen lassen (`pytest tests/test_x.py -k name`).
 
 ## Architektur (die Stellen, an denen man sich verläuft)
