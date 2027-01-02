@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Die Prüfungen der GitHub-Workflows lokal (braucht uv). Nicht dabei:
+# hassfest und HACS, die laufen auf GitHub.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+# Älteste unterstützte HA-Version (hacs.json), gleich wie in .github/workflows/validate.yml
+MIN_TEST_PACKAGE="0.13.363"
+VENVS="${CI_VENVS:-$HOME/.cache/kkt_kolbe-ci}"
+
+venv() {
+  [ -x "$VENVS/$1/bin/python" ] || uv venv -q -p 3.14 "$VENVS/$1"
+  uv pip install -q --python "$VENVS/$1/bin/python" "${@:2}"
+}
+
+venv current --upgrade -r requirements_test.txt "mypy>=2.4" ruff
+BIN="$VENVS/current/bin"
+"$BIN/ruff" check custom_components/
+"$BIN/ruff" format --check custom_components/
+"$BIN/mypy" custom_components/kkt_kolbe --config-file pyproject.toml
+"$BIN/python" -m pytest tests/ -q -p no:cacheprovider
+
+MIN_REQUIREMENTS="$(mktemp)"
+trap 'rm -f "$MIN_REQUIREMENTS"' EXIT
+sed "s/^pytest-homeassistant-custom-component.*/pytest-homeassistant-custom-component==$MIN_TEST_PACKAGE/" \
+  requirements_test.txt > "$MIN_REQUIREMENTS"
+venv minimum -r "$MIN_REQUIREMENTS"
+"$VENVS/minimum/bin/python" -m pytest tests/ -q -p no:cacheprovider
+
+echo "Lokale CI bestanden."

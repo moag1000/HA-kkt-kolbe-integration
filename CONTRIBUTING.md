@@ -37,6 +37,8 @@ mypy custom_components/kkt_kolbe
 pytest tests/ -q -p no:cacheprovider --cov=custom_components/kkt_kolbe
 ```
 
+Alles auf einmal, auch gegen die Mindestversion und in eigenen Umgebungen: `scripts/ci`.
+
 Die CI prüft dasselbe (ruff, mypy strict, pytest gegen die getestete und die minimale
 Home-Assistant-Version, hassfest, HACS).
 
